@@ -199,6 +199,12 @@ public actor MarketStore {
         try modelContext.save()
     }
 
+    /// 종목의 거래 기록을 모두 지운다.
+    public func deleteTrades(codes: Set<String>) throws {
+        for entity in try all(TradeEntity.self) where codes.contains(entity.code) { modelContext.delete(entity) }
+        try modelContext.save()
+    }
+
     public func trades(code: String?) throws -> [TradeEntry] {
         let entities = if let code {
             try modelContext.fetch(FetchDescriptor<TradeEntity>(predicate: #Predicate { $0.code == code }))

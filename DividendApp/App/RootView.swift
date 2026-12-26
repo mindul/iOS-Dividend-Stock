@@ -13,8 +13,8 @@ struct RootView: View {
         TabView(selection: $tab) {
             Tab("배당", systemImage: "wonsign.circle", value: .dividend) { DividendView() }
             Tab("보유", systemImage: "briefcase", value: .holdings) { HoldingsView() }
-            Tab("추천", systemImage: "line.3.horizontal.decrease.circle", value: .recommend) { RecommendView() }
             Tab("관심", systemImage: "star", value: .watch) { WatchView() }
+            Tab("추천", systemImage: "line.3.horizontal.decrease.circle", value: .recommend) { RecommendView() }
             Tab("설정", systemImage: "gearshape", value: .settings) { SettingsView() }
         }
         .environment(\.selectedTab, $tab)

@@ -108,6 +108,33 @@ final class FlowTests: DemoTestCase {
         shoot(app, "8-stock-detail")
     }
 
+    func testDeletingSelectedHoldings() {
+        let app = launch("-tab", "holdings")
+        XCTAssertTrue(app.staticTexts["아직 보유 종목이 없습니다"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["편집"].exists)
+        XCTAssertEqual(app.tabBars.buttons.allElementsBoundByIndex.map(\.label), ["배당", "보유", "관심", "추천", "설정"])
+        func row(_ name: String) -> XCUIElement { app.cells.containing(NSPredicate(format: "label CONTAINS %@", name)).firstMatch }
+        for name in ["KT&G", "기업은행"] {
+            buy(app, name, quantity: "10", price: "100000")
+            XCTAssertTrue(row(name).waitForExistence(timeout: 10))
+        }
+        app.buttons["편집"].tap()
+        XCTAssertTrue(app.buttons["삭제"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["삭제"].isEnabled)
+        row("KT&G").tap()
+        XCTAssertTrue(app.navigationBars["1개 선택"].waitForExistence(timeout: 5))
+        shoot(app, "19-holdings-editing")
+        app.buttons["삭제"].tap()
+        XCTAssertTrue(app.buttons["1개 삭제"].waitForExistence(timeout: 5))
+        shoot(app, "20-holdings-confirm")
+        app.buttons["1개 삭제"].tap()
+        XCTAssertTrue(row("KT&G").waitForNonExistence(timeout: 5))
+        XCTAssertTrue(row("기업은행").exists)
+        // 편집이 끝나면 다시 상세 화면으로 들어갈 수 있다.
+        row("기업은행").tap()
+        XCTAssertTrue(app.staticTexts["거래 기록"].waitForExistence(timeout: 5))
+    }
+
     func testDeletingSelectedWatches() {
         let app = launch("-tab", "watch")
         XCTAssertTrue(app.buttons["종목 찾기"].waitForExistence(timeout: 10))

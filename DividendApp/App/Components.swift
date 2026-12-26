@@ -119,3 +119,91 @@ extension View {
 extension DayDate {
     static let timeZone = TimeZone(identifier: "Asia/Seoul")!
 }
+
+/// 목록에서 여러 종목을 골라 지우는 편집 상태.
+struct ListEditing {
+    var mode = EditMode.inactive
+    var selection: Set<String> = []
+    var isConfirming = false
+    var isActive: Bool { mode.isEditing }
+}
+
+/// 편집, 전체 선택, 삭제, 완료 버튼과 삭제 확인 창.
+struct EditableList: ViewModifier {
+    @Binding var editing: ListEditing
+    let title: String
+    let codes: Set<String>
+    let question: String
+    let warning: String
+    let addTitle: String
+    let add: () -> Void
+    let delete: (Set<String>) async throws -> Void
+    @State private var error: String?
+
+    /// 편집하는 동안 목록에서 사라진 종목은 뺀다.
+    private var selected: Set<String> { editing.selection.intersection(codes) }
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.editMode, $editing.mode)
+            .navigationTitle(editing.isActive ? (selected.isEmpty ? "종목 선택" : "\(selected.count)개 선택") : title)
+            .toolbar { toolbar }
+            .onChange(of: codes.isEmpty) { _, isEmpty in if isEmpty { finish() } }
+            .errorAlert($error)
+    }
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        if editing.isActive {
+            ToolbarItem(placement: .topBarLeading) {
+                let isAll = selected == codes
+                Button(isAll ? "전체 해제" : "전체 선택") { editing.selection = isAll ? [] : codes }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("삭제", systemImage: "trash", role: .destructive) { editing.isConfirming = true }
+                    .disabled(selected.isEmpty)
+                    .confirmationDialog(question, isPresented: $editing.isConfirming, titleVisibility: .visible) {
+                        Button("\(selected.count)개 삭제", role: .destructive, action: deleteSelected)
+                    } message: {
+                        Text(warning)
+                    }
+            }
+            ToolbarItem(placement: .topBarTrailing) { Button("완료", action: finish) }
+        } else {
+            if !codes.isEmpty {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("편집") {
+                        editing.selection = []
+                        withAnimation { editing.mode = .active }
+                    }
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) { Button(addTitle, systemImage: "plus", action: add) }
+        }
+    }
+
+    private func finish() {
+        editing.selection = []
+        withAnimation { editing.mode = .inactive }
+    }
+
+    private func deleteSelected() {
+        let codes = selected
+        Task {
+            do {
+                try await delete(codes)
+                finish()
+            } catch { self.error = ErrorText.describe(error) }
+        }
+    }
+}
+
+/// 편집 중의 링크는 비활성 상태로 흐려지므로 내용만 보여준다.
+struct EditableLink<Destination: View, Label: View>: View {
+    let isEditing: Bool
+    @ViewBuilder let destination: () -> Destination
+    @ViewBuilder let label: () -> Label
+
+    var body: some View {
+        if isEditing { label() } else { NavigationLink(destination: destination, label: label) }
+    }
+}

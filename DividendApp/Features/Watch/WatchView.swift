@@ -6,17 +6,11 @@ struct WatchView: View {
     @Environment(AppModel.self) private var app
     @State private var isSearching = false
     @State private var error: String?
-    @State private var editMode = EditMode.inactive
-    @State private var selection: Set<String> = []
-    @State private var isConfirming = false
-
-    private var isEditing: Bool { editMode.isEditing }
-    /// 편집하는 동안 목록에서 사라진 종목은 뺀다.
-    private var selected: Set<String> { selection.intersection(app.watchCodes) }
+    @State private var editing = ListEditing()
 
     var body: some View {
         NavigationStack {
-            List(selection: $selection) {
+            List(selection: $editing.selection) {
                 StatusSection()
                 if app.watch.isEmpty && app.isLoaded {
                     MascotEmptyView(title: "관심종목이 없습니다", message: "추천 탭에서 ☆을 누르거나 직접 찾아 추가하세요.") {
@@ -26,22 +20,17 @@ struct WatchView: View {
                 } else {
                     Section {
                         ForEach(app.watch) { item in
-                            // 편집 중의 링크는 비활성 상태로 흐려지므로 내용만 보여준다.
-                            if isEditing {
-                                WatchRowView(item: item)
-                            } else {
-                                NavigationLink { StockDetailView(row: item.row) } label: { WatchRowView(item: item) }
-                            }
+                            EditableLink(isEditing: editing.isActive) { StockDetailView(row: item.row) } label: { WatchRowView(item: item) }
                         }
                     } footer: {
                         Text(app.criteria.limits.isEmpty ? "추천 탭에서 조건을 넣으면 충족 여부를 판정합니다." : "추천 탭의 조건으로 판정합니다. ✓ 충족, ✗ 미충족, – 값 없음")
                     }
                 }
             }
-            .environment(\.editMode, $editMode)
-            .navigationTitle(isEditing ? (selected.isEmpty ? "종목 선택" : "\(selected.count)개 선택") : "관심")
-            .toolbar { toolbar }
-            .onChange(of: app.watch.isEmpty) { _, isEmpty in if isEmpty { endEditing() } }
+            .modifier(EditableList(
+                editing: $editing, title: "관심", codes: app.watchCodes, question: "관심종목에서 삭제할까요?",
+                warning: "메모와 목표 매수가도 함께 지워집니다. 보유 기록은 그대로 남습니다.",
+                addTitle: "관심종목 추가", add: { isSearching = true }, delete: app.deleteWatch))
             .refreshable { await app.refresh(force: true) }
             .sheet(isPresented: $isSearching) {
                 StockSearchView { listing in
@@ -54,50 +43,6 @@ struct WatchView: View {
                 }
             }
             .errorAlert($error)
-        }
-    }
-
-    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        if isEditing {
-            ToolbarItem(placement: .topBarLeading) {
-                let isAll = selected == app.watchCodes
-                Button(isAll ? "전체 해제" : "전체 선택") { selection = isAll ? [] : app.watchCodes }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("삭제", systemImage: "trash", role: .destructive) { isConfirming = true }
-                    .disabled(selected.isEmpty)
-                    .confirmationDialog("관심종목에서 삭제할까요?", isPresented: $isConfirming, titleVisibility: .visible) {
-                        Button("\(selected.count)개 삭제", role: .destructive, action: deleteSelected)
-                    } message: {
-                        Text("메모와 목표 매수가도 함께 지워집니다. 보유 기록은 그대로 남습니다.")
-                    }
-            }
-            ToolbarItem(placement: .topBarTrailing) { Button("완료", action: endEditing) }
-        } else {
-            if !app.watch.isEmpty {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("편집") {
-                        selection = []
-                        withAnimation { editMode = .active }
-                    }
-                }
-            }
-            ToolbarItem(placement: .topBarTrailing) { Button("관심종목 추가", systemImage: "plus") { isSearching = true } }
-        }
-    }
-
-    private func endEditing() {
-        selection = []
-        withAnimation { editMode = .inactive }
-    }
-
-    private func deleteSelected() {
-        let codes = selected
-        Task {
-            do {
-                try await app.deleteWatch(codes: codes)
-                endEditing()
-            } catch { self.error = ErrorText.describe(error) }
         }
     }
 }

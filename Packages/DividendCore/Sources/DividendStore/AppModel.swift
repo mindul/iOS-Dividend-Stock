@@ -140,6 +140,11 @@ public final class AppModel {
         await reload()
     }
 
+    public func deleteHoldings(codes: Set<String>) async throws {
+        try await store.deleteTrades(codes: codes)
+        await reload()
+    }
+
     public func saveWatch(_ entry: WatchEntry) async throws {
         try await store.saveWatch(entry)
         await reload()

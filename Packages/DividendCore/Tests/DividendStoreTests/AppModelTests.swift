@@ -164,6 +164,20 @@ import Testing
         try await m.deleteWatch(codes: ["000001"])
         #expect(m.watch.isEmpty)
     }
+    @Test func deletingHoldingsRemovesAllTheirTrades() async throws {
+        let m = try await model()
+        try await m.saveTrade(trade(.buy, "20260105", 10))
+        try await m.saveTrade(trade(.sell, "20260301", 4))
+        try await m.saveTrade(trade(.buy, "20260105", 3, code: "000001"))
+        try await m.saveTrade(trade(.sell, "20260301", 3, code: "000001"))
+        try await m.toggleWatch(code: "033780")
+        try await m.deleteHoldings(codes: ["033780"])
+        #expect(m.holdings.isEmpty && m.soldOut.map(\.code) == ["000001"])
+        #expect(m.dashboard?.summary.payments.isEmpty == true)
+        #expect(m.watch.count == 1)
+        try await m.deleteHoldings(codes: ["000001"])
+        #expect(try await m.store.trades(code: nil).isEmpty)
+    }
     // 종목 상세
     @Test func detailUsesCurrentPriceForUnwatchedStock() async throws {
         let provider = FakeProvider(stocks: [ktng]), m = try await model(provider)
