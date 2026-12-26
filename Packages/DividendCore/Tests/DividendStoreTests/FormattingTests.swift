@@ -1,6 +1,10 @@
 import DividendCore
 import Foundation
 import Testing
+
+@Test(arguments: ["005930", "0001A0"]) func naverPageAddress(code: String) {
+    #expect(listing(code).naverURL.absoluteString == "https://m.stock.naver.com/domestic/stock/\(code)")
+}
 @testable import DividendStore
 
 @Suite struct FormattingTests {

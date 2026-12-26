@@ -65,3 +65,8 @@ public protocol QuoteProvider: Sendable {
 public protocol DividendProvider: Sendable {
     func dividends(code: String, from: DayDate, to: DayDate) async throws -> [DividendRecord]
 }
+
+extension StockListing {
+    /// 네이버증권의 모바일 종목 페이지.
+    public var naverURL: URL { URL(string: "https://m.stock.naver.com/domestic/stock")!.appending(path: code) }
+}

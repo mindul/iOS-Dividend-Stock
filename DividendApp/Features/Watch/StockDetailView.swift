@@ -24,6 +24,7 @@ struct StockDetailView: View {
                 ForEach(CriterionKind.allCases, id: \.self) { kind in
                     ValueRow(title: kind.title, value: Formatting.metric(current.metrics.values[kind] ?? .unavailable, kind: kind))
                 }
+                Link(destination: row.listing.naverURL) { Label("네이버증권으로 이동", systemImage: "safari") }
             } footer: {
                 Text(notes)
             }

@@ -99,6 +99,9 @@ final class FlowTests: DemoTestCase {
         shoot(app, "6-recommend")
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'KT&G' AND label CONTAINS 'PER'")).firstMatch.tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '조회' AND label CONTAINS '최근 결산 실적 기준'")).firstMatch.waitForExistence(timeout: 5))
+        let link = app.descendants(matching: .any).matching(identifier: "네이버증권으로 이동").firstMatch
+        XCTAssertTrue(link.exists)
+        XCTAssertGreaterThan(link.frame.minY, app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '시가총액'")).firstMatch.frame.minY)
         shoot(app, "6b-detail-unwatched")
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(star.waitForExistence(timeout: 5))
