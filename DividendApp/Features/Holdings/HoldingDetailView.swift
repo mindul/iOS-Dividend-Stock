@@ -20,6 +20,7 @@ struct HoldingDetailView: View {
                     ValueRow(title: "현재가", value: row.price.map(Formatting.won) ?? "시세 없음")
                     if let profit = row.profit { ValueRow(title: "평가손익", value: Formatting.signedWon(profit), color: .change(profit)) }
                     ValueRow(title: "매입가 대비 배당수익률", value: row.yieldOnCost.map(Formatting.percent) ?? "–")
+                    NaverLink(listing: listing)
                 } footer: {
                     if let date = row.quoteDate { Text("시세 기준 \(date.formatted(date: .abbreviated, time: .shortened))") }
                 }

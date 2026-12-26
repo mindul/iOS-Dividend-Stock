@@ -68,6 +68,10 @@ final class FlowTests: DemoTestCase {
         shoot(app, "2-holdings")
         row.tap()
         XCTAssertTrue(app.staticTexts["거래 기록"].waitForExistence(timeout: 5))
+        let link = app.descendants(matching: .any).matching(identifier: "네이버증권으로 이동").firstMatch
+        XCTAssertTrue(link.exists)
+        XCTAssertGreaterThan(link.frame.minY, app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '매입가 대비 배당수익률'")).firstMatch.frame.minY)
+        XCTAssertLessThan(link.frame.minY, app.staticTexts["거래 기록"].frame.minY)
         shoot(app, "3-holding-detail")
         app.tabBars.buttons["배당"].tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '55,836원'")).firstMatch.waitForExistence(timeout: 5))
@@ -195,8 +199,12 @@ final class FlowTests: DemoTestCase {
         for _ in 0..<3 where !(export.exists && export.isHittable) { app.swipeUp() }
         export.tap()
         let save = app.buttons["저장"]
-        XCTAssertTrue(save.waitForExistence(timeout: 15))
+        // 시스템 저장 창은 처음 열 때 오래 걸릴 수 있다.
+        XCTAssertTrue(save.waitForExistence(timeout: 45))
         save.tap()
+        // 같은 분에 다시 저장하면 이름이 같아 iOS가 대치할지 묻는다.
+        let replace = app.buttons["대치"]
+        if replace.waitForExistence(timeout: 3) { replace.tap() }
         XCTAssertTrue(app.staticTexts["백업 파일을 저장했습니다."].waitForExistence(timeout: 10))
     }
 

@@ -303,3 +303,9 @@ struct GroupedNumberField: UIViewRepresentable {
 @MainActor func dismissKeyboard() {
     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
 }
+
+/// 네이버증권의 종목 페이지를 기본 브라우저로 연다.
+struct NaverLink: View {
+    let listing: StockListing
+    var body: some View { Link(destination: listing.naverURL) { Label("네이버증권으로 이동", systemImage: "safari") } }
+}
