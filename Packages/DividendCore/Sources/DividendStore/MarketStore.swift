@@ -221,7 +221,11 @@ public actor MarketStore {
     }
 
     public func deleteWatch(code: String) throws {
-        if let old = try watchItem(code) { modelContext.delete(old) }
+        try deleteWatch(codes: [code])
+    }
+
+    public func deleteWatch(codes: Set<String>) throws {
+        for code in codes { if let old = try watchItem(code) { modelContext.delete(old) } }
         try modelContext.save()
     }
 

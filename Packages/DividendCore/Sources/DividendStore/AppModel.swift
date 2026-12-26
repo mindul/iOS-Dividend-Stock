@@ -154,6 +154,11 @@ public final class AppModel {
         await reload()
     }
 
+    public func deleteWatch(codes: Set<String>) async throws {
+        try await store.deleteWatch(codes: codes)
+        await reload()
+    }
+
     public func setOverride(_ record: DividendRecord, amount: Decimal?, payDate: DayDate?) async throws {
         try await store.setOverride(code: record.code, recordDate: record.recordDate, kind: record.kind, amount: amount, payDate: payDate)
         await reload()

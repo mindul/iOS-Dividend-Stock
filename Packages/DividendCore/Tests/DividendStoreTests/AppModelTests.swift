@@ -152,6 +152,18 @@ import Testing
         let rows = try #require(m.dashboard).schedule.filter { $0.kind == .lastBuy }
         #expect(rows.count == 1 && rows.first?.isAmountKnown == true)
     }
+    // 관심종목 편집
+    @Test func deletingSelectedWatchesKeepsTheRest() async throws {
+        let m = try await model()
+        try await m.toggleWatch(code: "033780")
+        try await m.toggleWatch(code: "000001")
+        try await m.saveTrade(trade(.buy, "20260105", 10))
+        try await m.deleteWatch(codes: ["033780", "없는종목"])
+        #expect(m.watch.map(\.id) == ["000001"])
+        #expect(m.holdings.count == 1)
+        try await m.deleteWatch(codes: ["000001"])
+        #expect(m.watch.isEmpty)
+    }
     // 종목 상세
     @Test func detailUsesCurrentPriceForUnwatchedStock() async throws {
         let provider = FakeProvider(stocks: [ktng]), m = try await model(provider)

@@ -108,6 +108,50 @@ final class FlowTests: DemoTestCase {
         shoot(app, "8-stock-detail")
     }
 
+    func testDeletingSelectedWatches() {
+        let app = launch("-tab", "watch")
+        XCTAssertTrue(app.buttons["종목 찾기"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["편집"].exists)
+        for name in ["KT&G", "기업은행"] {
+            app.navigationBars.buttons["관심종목 추가"].tap()
+            let search = app.searchFields.firstMatch
+            XCTAssertTrue(search.waitForExistence(timeout: 5))
+            search.tap()
+            search.typeText(name)
+            let result = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+            XCTAssertTrue(result.waitForExistence(timeout: 5))
+            result.tap()
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch.waitForExistence(timeout: 5)
+                || app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch.exists)
+            XCTAssertTrue(app.searchFields.firstMatch.waitForNonExistence(timeout: 5))
+        }
+        func row(_ name: String) -> XCUIElement { app.cells.containing(NSPredicate(format: "label CONTAINS %@", name)).firstMatch }
+        XCTAssertTrue(row("KT&G").exists && row("기업은행").exists)
+        shoot(app, "16-watch-two")
+        app.buttons["편집"].tap()
+        let delete = app.buttons["삭제"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 5))
+        XCTAssertFalse(delete.isEnabled)
+        row("KT&G").tap()
+        XCTAssertTrue(app.navigationBars["1개 선택"].waitForExistence(timeout: 5))
+        shoot(app, "17-watch-editing")
+        delete.tap()
+        let confirm = app.buttons["1개 삭제"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        shoot(app, "18-watch-confirm")
+        confirm.tap()
+        XCTAssertTrue(row("KT&G").waitForNonExistence(timeout: 5))
+        XCTAssertTrue(row("기업은행").exists)
+        // 하나를 지운 뒤에는 편집이 끝난다. 이어서 전체 선택으로 모두 지운다.
+        XCTAssertTrue(app.buttons["편집"].waitForExistence(timeout: 5))
+        app.buttons["편집"].tap()
+        app.buttons["전체 선택"].tap()
+        app.buttons["삭제"].tap()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        XCTAssertTrue(app.buttons["종목 찾기"].waitForExistence(timeout: 5))
+    }
+
     func testMissingKeyLeadsToSettings() {
         let app = launch("-nokey")
         XCTAssertTrue(app.buttons["설정 열기"].waitForExistence(timeout: 10))
