@@ -22,7 +22,7 @@ public actor KISTokenProvider {
     private let transport: any HTTPTransport
     private let sleeper: any Sleeper
     private let now: @Sendable () -> Date
-    private var pending: (appKey: String, task: Task<String, any Error>)?
+    private var pending: (id: UUID, appKey: String, task: Task<String, any Error>)?
 
     public init(
         vault: CredentialVault, store: any SecretStore, transport: any HTTPTransport,
@@ -41,11 +41,29 @@ public actor KISTokenProvider {
            stored.expiresAt.timeIntervalSince(now()) > 600 {
             return stored.value
         }
-        if let pending, pending.appKey == credentials.appKey { return try await pending.task.value }
-        let task = Task { try await issue(credentials) }
-        pending = (credentials.appKey, task)
-        defer { if pending?.task == task { pending = nil } }
-        return try await task.value
+        if let pending, pending.appKey == credentials.appKey { return try await Self.value(of: pending.task) }
+        let id = UUID()
+        let task = Task {
+            defer { if pending?.id == id { pending = nil } }
+            return try await issue(credentials)
+        }
+        pending = (id, credentials.appKey, task)
+        return try await Self.value(of: task)
+    }
+
+    /// 기다리는 쪽이 취소되면 바로 돌아온다. 발급은 다른 요청을 위해 계속한다.
+    private static func value(of task: Task<String, any Error>) async throws -> String {
+        let (stream, continuation) = AsyncThrowingStream<String, any Error>.makeStream()
+        Task {
+            do {
+                continuation.yield(try await task.value)
+                continuation.finish()
+            } catch {
+                continuation.finish(throwing: error)
+            }
+        }
+        for try await value in stream { return value }
+        throw CancellationError()
     }
 
     /// 서버가 거부한 토큰만 버린다. 다른 요청이 이미 새로 발급했다면 그대로 둔다.

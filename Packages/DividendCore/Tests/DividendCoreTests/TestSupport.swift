@@ -41,6 +41,11 @@ final class RecordingSleeper: Sleeper, @unchecked Sendable {
     func sleep(seconds: Double) async throws { lock.withLock { recorded.append(seconds) } }
 }
 
+/// 60초 대기를 1초로 줄인 것.
+struct SlowSleeper: Sleeper {
+    func sleep(seconds: Double) async throws { try await Task.sleep(for: .seconds(1)) }
+}
+
 /// 가짜 서버에 연결된 API 클라이언트 묶음.
 struct KISHarness {
     let store = InMemorySecretStore(), sleeper = RecordingSleeper()

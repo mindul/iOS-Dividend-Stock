@@ -41,6 +41,18 @@ import Testing
         await again.load()
         #expect(again.texts[.pbr] == "0.85" && again.texts[.roe] == "10")
     }
+    @Test func typedConditionsSurviveTabChanges() async throws {
+        let (m, store, _) = try await make()
+        await m.load()
+        m.texts[.roe] = "12"
+        await m.load()
+        #expect(m.texts[.roe] == "12")
+        // 백업을 가져온 뒤에는 저장된 조건으로 바뀌어야 한다.
+        await m.search()
+        try await store.saveCriteria(ScreenCriteria(limits: [.per: 20]))
+        await m.criteriaReplaced()
+        #expect(m.texts == [.per: "20"] && m.output == nil)
+    }
     @Test func resetClearsEverything() async throws {
         let (m, store, _) = try await make()
         m.texts[.per] = "20"

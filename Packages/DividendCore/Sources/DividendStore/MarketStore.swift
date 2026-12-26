@@ -32,6 +32,9 @@ public actor MarketStore {
 
     public func apply(listings: [StockListing], at date: Date) throws {
         var existing = Dictionary(uniqueKeysWithValues: try all(StockEntity.self).map { ($0.code, $0) })
+        // 파일이 일부만 왔을 때 멀쩡한 종목을 상장폐지로 처리하지 않는다.
+        let previous = existing.values.count(where: \.isListed)
+        if previous >= 1000, listings.count * 10 < previous * 9 { throw MasterFileError.tooFewListings }
         for listing in listings {
             if let entity = existing.removeValue(forKey: listing.code) {
                 entity.update(listing)
@@ -111,9 +114,12 @@ public actor MarketStore {
             if found == nil { modelContext.insert(entity) }
             entity.overrideAmount = amount
             entity.overridePayDate = payDate?.compact
+            // 지급일이 아직 발표되지 않았다면 나중에 발표된 값을 쓴다.
+            entity.hidesPayDate = payDate == nil && entity.apiPayDate != nil
         } else if let found {
             found.overrideAmount = nil
             found.overridePayDate = nil
+            found.hidesPayDate = false
             if found.apiAmount == nil { modelContext.delete(found) }
         }
         try modelContext.save()
@@ -123,8 +129,8 @@ public actor MarketStore {
         try dividendEntities(code).compactMap(\.record).sorted { $0.recordDate > $1.recordDate }
     }
 
-    public func overriddenDates(code: String) throws -> Set<DayDate> {
-        Set(try dividendEntities(code).filter { $0.overrideAmount != nil }.compactMap { DayDate(parsing: $0.recordDate) })
+    public func overriddenKeys(code: String) throws -> Set<DividendKey> {
+        Set(try dividendEntities(code).filter { $0.overrideAmount != nil }.compactMap(\.record?.key))
     }
 
     func dividendsDate(code: String) throws -> Date? { try stock(code)?.dividendsFetchedAt }

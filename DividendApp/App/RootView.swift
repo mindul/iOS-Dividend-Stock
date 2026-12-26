@@ -7,6 +7,7 @@ struct RootView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var scenePhase
     @State private var tab = AppTab.initial
+    @State private var scheduling = LatestTask()
 
     var body: some View {
         TabView(selection: $tab) {
@@ -25,7 +26,7 @@ struct RootView: View {
             if phase == .active { Task { await app.refresh(force: false) } }
         }
         .onChange(of: app.plannedNotifications) { _, planned in
-            Task { await NotificationService.reschedule(planned) }
+            scheduling.run { await NotificationService.reschedule(planned) }
         }
     }
 }

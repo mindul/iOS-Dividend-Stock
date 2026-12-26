@@ -44,6 +44,8 @@ actor FakeProvider: QuoteProvider, DividendProvider, StockDirectory {
     }
     func set(stocks: [StockListing]) { self.stocks = stocks }
     func set(listingError: (any Error)?) { self.listingError = listingError }
+    private var quoteFailures: Set<String> = []
+    func set(quoteFailures: Set<String>) { self.quoteFailures = quoteFailures }
     func set(failures: [String: any Error]) { self.failures = failures }
     func set(onDividend: (@Sendable (Int) -> Void)?) { self.onDividend = onDividend }
     /// [시세 호출 수, 배당 호출 수]
@@ -60,6 +62,7 @@ actor FakeProvider: QuoteProvider, DividendProvider, StockDirectory {
     func quote(code: String) async throws -> Quote {
         quoteCalls.append(code)
         if let quoteDelay { try await Task.sleep(for: quoteDelay) }
+        if quoteFailures.contains(code) { throw KISError.malformedResponse }
         if let error = failures[code] { throw error }
         return Quote(code: code, price: 159_500, perShare: PerShare(eps: 8973, bps: 89409), fetchedAt: now)
     }

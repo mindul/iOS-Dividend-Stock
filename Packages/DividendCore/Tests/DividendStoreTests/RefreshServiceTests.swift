@@ -35,6 +35,20 @@ import Testing
         #expect(try await s.quote(code: "000001") != nil)
         #expect(try await s.quote(code: "000003") != nil)
     }
+    @Test func quoteFailureDoesNotSkipDividends() async throws {
+        let (s, f) = try await setUp()
+        await f.set(quoteFailures: ["033780"])
+        let report = await service(s, f).refresh(force: false)
+        #expect(report.failedCodes == ["033780"])
+        #expect(await f.dividendCalls == ["033780"])
+    }
+    @Test func delistedStockIsNotRequested() async throws {
+        let (s, f) = try await setUp()
+        try await s.apply(listings: [listing("000001")], at: now)
+        let report = await service(s, f).refresh(force: true)
+        #expect(report.failedCodes.isEmpty && report.message == nil)
+        #expect(await f.counts == [0, 0])
+    }
     @Test func credentialErrorIsReported() async throws {
         let (s, f) = try await setUp()
         await f.set(failures: ["033780": KISError.missingCredentials])

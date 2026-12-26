@@ -6,13 +6,16 @@ public struct NotificationEvent: Sendable {
     public let kind: Kind
     public let date: DayDate
     public let net: Decimal?
+    /// 같은 날 지급되는 배당의 알림을 구분한다.
+    public let source: String
 
-    public init(code: String, name: String, kind: Kind, date: DayDate, net: Decimal?) {
+    public init(code: String, name: String, kind: Kind, date: DayDate, net: Decimal?, source: String = "") {
         self.code = code
         self.name = name
         self.kind = kind
         self.date = date
         self.net = net
+        self.source = source
     }
 }
 
@@ -27,7 +30,7 @@ public enum NotificationPlanner {
     /// iOS가 예약해 주는 개수(64개)에 맞춰 가까운 순으로 고른다.
     public static func plan(_ events: [NotificationEvent], now: Date, limit: Int = 64) -> [PlannedNotification] {
         let all = events.flatMap { event in
-            let id = "\(event.code)-\(event.kind.rawValue)-\(event.date.compact)"
+            let id = "\(event.code)-\(event.kind.rawValue)-\(event.date.compact)\(event.source)"
             let onDay = event.date.date(hour: 9)
             switch event.kind {
             case .lastBuy:

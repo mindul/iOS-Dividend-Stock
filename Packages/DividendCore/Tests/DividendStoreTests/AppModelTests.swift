@@ -123,6 +123,35 @@ import Testing
         await m.refresh(force: false)
         #expect(m.watch.first?.quoteDate == old && m.failedCodes == ["033780"])
     }
+    @Test func queuedForcedRefreshStaysForced() async throws {
+        let provider = FakeProvider(stocks: [ktng])
+        await provider.set(quoteDelay: .milliseconds(200))
+        let m = try await model(provider)
+        try await m.toggleWatch(code: "033780")
+        let first = Task { await m.refresh(force: false) }
+        while await provider.quoteCalls.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        await m.refresh(force: true)
+        await first.value
+        #expect(await provider.quoteCalls.count == 2)
+    }
+    @Test func twoPaymentsOnOneDayAreBothShownAndNotified() async throws {
+        let m = try await model()
+        let pair = [dividend("000001", "20261130", .settlement, 100, "20270115"), dividend("000001", "20261130", .interim, 100, "20270115")]
+        try await m.store.apply(dividends: pair, for: "000001", fetchedAt: now)
+        try await m.saveTrade(trade(.buy, "20260105", 10, code: "000001"))
+        m.notificationsEnabled = true
+        let payments = try #require(m.dashboard).schedule.filter { $0.kind == .payment && $0.date == day("20270115") }
+        #expect(payments.count == 2 && Set(payments.map(\.id)).count == 2)
+        #expect(Set(m.plannedNotifications.map(\.id)).count == 2)
+    }
+    @Test func sameLastBuyDayIsOneRow() async throws {
+        let m = try await model()
+        let pair = [dividend("000001", "20270226", .settlement, 100, "20270415"), dividend("000001", "20270226", .interim, 0, "")]
+        try await m.store.apply(dividends: pair, for: "000001", fetchedAt: now)
+        try await m.toggleWatch(code: "000001")
+        let rows = try #require(m.dashboard).schedule.filter { $0.kind == .lastBuy }
+        #expect(rows.count == 1 && rows.first?.isAmountKnown == true)
+    }
     // 키
     @Test func wrongKeyKeepsThePreviousOne() async throws {
         let m = try await model()

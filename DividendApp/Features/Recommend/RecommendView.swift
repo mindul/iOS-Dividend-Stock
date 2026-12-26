@@ -46,7 +46,7 @@ struct RecommendView: View {
             .navigationTitle("추천배당주")
             .scrollDismissesKeyboard(.interactively)
             .keyboardDoneButton($isFocused)
-            .task { if model.output == nil { await model.load() } }
+            .task { await model.load() }
             .onChange(of: model.progress != nil) { _, isSyncing in UIApplication.shared.isIdleTimerDisabled = isSyncing }
             .alert("전 종목 데이터를 받습니다", isPresented: $model.needsDownloadConsent) {
                 Button("받기") { run { await model.search(allowsDownload: true); await app.reload() } }

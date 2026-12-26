@@ -19,6 +19,17 @@ class DemoTestCase: XCTestCase {
         add(shot)
     }
 
+    /// 키보드가 사라진 뒤에 다음 칸을 눌러야 숫자 키를 잘못 누르지 않는다.
+    func closeKeyboard(_ app: XCUIApplication) {
+        let done = app.buttons["완료"]
+        // 버튼은 키보드와 함께 올라온다. 자리 잡기 전에 누르면 빈 곳을 누르게 된다.
+        let raised = NSPredicate { _, _ in MainActor.assumeIsolated { done.exists && done.frame.maxY < app.frame.height * 0.75 } }
+        // Mac 키보드를 쓰는 시뮬레이터에서는 올라오지 않으므로 결과를 따지지 않는다.
+        _ = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: raised, object: nil)], timeout: 3)
+        done.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "완료를 눌러도 키보드가 닫히지 않음")
+    }
+
     /// 큰 글자에서는 이름이 입력칸 위에 놓이므로 아래쪽을, 커서가 숫자 끝에 놓이도록 오른쪽을 누른다.
     func tapInput(_ field: XCUIElement) {
         field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.8)).tap()
@@ -37,7 +48,7 @@ class DemoTestCase: XCTestCase {
         XCTAssertFalse(app.buttons["저장"].isEnabled)
         tapInput(app.textFields["수량"])
         app.textFields["수량"].typeText(quantity)
-        app.buttons["완료"].tap()
+        closeKeyboard(app)
         if app.textFields["단가"].frame.maxY > app.frame.height * 0.8 { app.swipeUp() }
         tapInput(app.textFields["단가"])
         app.textFields["단가"].typeText(price)
@@ -128,7 +139,7 @@ final class StateTests: DemoTestCase {
         app.buttons["매도"].tap()
         tapInput(app.textFields["수량"])
         app.textFields["수량"].typeText("5")
-        app.buttons["완료"].tap()
+        closeKeyboard(app)
         tapInput(app.textFields["단가"])
         app.textFields["단가"].typeText("150000")
         app.buttons["저장"].tap()

@@ -20,13 +20,16 @@ public struct DividendOverride: Hashable, Codable, Sendable {
     public let kind: DividendKind
     public let amount: Decimal
     public let payDate: DayDate?
+    /// 사용자가 지급일을 지웠으면 true. 예전 백업 파일에는 없다.
+    public let hidesPayDate: Bool?
 
-    public init(code: String, recordDate: DayDate, kind: DividendKind, amount: Decimal, payDate: DayDate?) {
+    public init(code: String, recordDate: DayDate, kind: DividendKind, amount: Decimal, payDate: DayDate?, hidesPayDate: Bool? = nil) {
         self.code = code
         self.recordDate = recordDate
         self.kind = kind
         self.amount = amount
         self.payDate = payDate
+        self.hidesPayDate = hidesPayDate
     }
 }
 

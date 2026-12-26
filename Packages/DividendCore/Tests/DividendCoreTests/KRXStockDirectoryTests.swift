@@ -18,6 +18,13 @@ import Testing
         let directory = KRXStockDirectory(transport: try transport(failKosdaq: true), minimumCount: 1)
         await #expect(throws: (any Error).self) { try await directory.listings() }
     }
+    @Test func eachMarketNeedsEnoughListings() async throws {
+        let all = try await KRXStockDirectory(transport: transport(), minimumCount: 1).listings()
+        let kospi = all.filter { $0.market == .kospi }.count, kosdaq = all.count - kospi
+        // 합계는 충분해도 한 시장이 모자라면 거부한다.
+        let directory = KRXStockDirectory(transport: try transport(), minimumCount: min(kospi, kosdaq) + 1)
+        await #expect(throws: MasterFileError.tooFewListings) { try await directory.listings() }
+    }
     @Test func tooFewListingsIsAnError() async throws {
         let directory = KRXStockDirectory(transport: try transport())
         await #expect(throws: MasterFileError.tooFewListings) { try await directory.listings() }

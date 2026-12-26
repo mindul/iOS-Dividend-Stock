@@ -6,7 +6,7 @@ struct DividendHistorySection: View {
     @Environment(AppModel.self) private var app
     let listing: StockListing
     @State private var records: [DividendRecord] = []
-    @State private var overridden: Set<DayDate> = []
+    @State private var overridden: Set<DividendKey> = []
     @State private var editing: EditTarget?
 
     struct EditTarget: Identifiable { let id = UUID(); let record: DividendRecord }
@@ -24,7 +24,7 @@ struct DividendHistorySection: View {
         }
         .task(id: app.isRefreshing) { await load() }
         .sheet(item: $editing, onDismiss: { Task { await load() } }) { target in
-            OverrideForm(record: target.record, isOverridden: overridden.contains(target.record.recordDate))
+            OverrideForm(record: target.record, isOverridden: overridden.contains(target.record.key))
         }
     }
 
@@ -37,7 +37,7 @@ struct DividendHistorySection: View {
             }
             Text("기준일 \(Formatting.day(record.recordDate)) · " + (record.payDate.map { "지급일 \(Formatting.day($0))" } ?? "지급일 미정"))
                 .font(.subheadline).foregroundStyle(.secondary)
-            if overridden.contains(record.recordDate) { Label("직접 수정함", systemImage: "pencil").font(.caption).foregroundStyle(.secondary) }
+            if overridden.contains(record.key) { Label("직접 수정함", systemImage: "pencil").font(.caption).foregroundStyle(.secondary) }
         }
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
@@ -45,7 +45,7 @@ struct DividendHistorySection: View {
 
     private func load() async {
         records = (try? await app.store.dividendRecords(code: listing.code)) ?? []
-        overridden = (try? await app.store.overriddenDates(code: listing.code)) ?? []
+        overridden = (try? await app.store.overriddenKeys(code: listing.code)) ?? []
     }
 }
 

@@ -34,6 +34,14 @@ import Testing
         let s = try #require(try listings(.kosdaq)["035900"])
         #expect(s.name == "JYP Ent." && s.roe == 17 && s.marketCap == 16735 && s.basePrice == 47100)
     }
+    @Test func nameCutInsideACharacterIsKept() throws {
+        let data = try ZipReader.firstEntry(fixture("kospi_sample.mst.zip"))
+        var line = Array(try #require([UInt8](data).split(separator: 0x0A).first))
+        // 이름 40바이트를 "가" 19자 + 공백 + 잘린 글자의 앞 바이트로 채운다.
+        line.replaceSubrange(21..<61, with: Array(repeating: [0xB0, 0xA1] as [UInt8], count: 19).flatMap { $0 } + [0x20, 0xB0])
+        let parsed = try MasterFileParser.parse(Data(line), market: .kospi)
+        #expect(parsed.first?.name == String(repeating: "가", count: 19))
+    }
     @Test func wrongLayoutIsRejected() throws {
         let data = try ZipReader.firstEntry(fixture("kospi_sample.mst.zip"))
         #expect(throws: (any Error).self) { try MasterFileParser.parse(data, market: .kosdaq) }

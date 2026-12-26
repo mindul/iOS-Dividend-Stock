@@ -14,6 +14,7 @@ private struct BackupDocument: FileDocument {
 
 struct BackupSection: View {
     @Environment(AppModel.self) private var app
+    @Environment(RecommendModel.self) private var recommend
     @State private var document: BackupDocument?
     @State private var isExporting = false
     @State private var isImporting = false
@@ -46,6 +47,7 @@ struct BackupSection: View {
                 Task {
                     do {
                         try await app.importBackup(data)
+                        await recommend.criteriaReplaced()
                         result = "백업을 가져왔습니다."
                         await app.refresh(force: false)
                     } catch { result = ErrorText.describe(error) }

@@ -30,8 +30,11 @@ public struct ScheduleItem: Identifiable, Hashable, Sendable {
     public let isOutlierAdjusted: Bool
     /// 휴장일 목록이 없는 연도라 날짜가 다를 수 있다.
     public let isApproximate: Bool
+    /// 같은 날 지급되는 배당을 구분한다. 매수일 항목은 nil.
+    public let source: DividendKey?
 
-    public var id: String { "\(code)-\(kind.rawValue)-\(date.compact)-\(isEstimated)" }
+    public var id: String { "\(code)-\(kind.rawValue)-\(date.compact)-\(isEstimated)-\(sourceText)" }
+    var sourceText: String { source.map { "\($0.recordDate.compact)\($0.kind.rawValue)" } ?? "" }
 }
 
 public struct MonthBar: Identifiable, Hashable, Sendable {
@@ -48,7 +51,7 @@ public struct DividendDashboard: Sendable {
     /// 금액이 발표된 일정만 알린다. 미정인 배당은 기준일도 바뀔 수 있다.
     public var notificationEvents: [NotificationEvent] {
         schedule.filter { $0.isAmountKnown && !$0.isEstimated }
-            .map { NotificationEvent(code: $0.code, name: $0.name, kind: $0.kind, date: $0.date, net: $0.net) }
+            .map { NotificationEvent(code: $0.code, name: $0.name, kind: $0.kind, date: $0.date, net: $0.net, source: $0.sourceText) }
     }
 }
 
@@ -85,17 +88,18 @@ extension MarketStore {
                 guard let date = payment.payDate else { continue }
                 schedule.insert(ScheduleItem(
                     code: code, name: name, kind: .payment, date: date, net: payment.net,
-                    isAmountKnown: true, isEstimated: payment.isEstimated, isOutlierAdjusted: payment.isOutlierAdjusted, isApproximate: false))
+                    isAmountKnown: true, isEstimated: payment.isEstimated, isOutlierAdjusted: payment.isOutlierAdjusted, isApproximate: false,
+                    source: DividendKey(recordDate: payment.recordDate, kind: payment.kind)))
             }
             // 다 팔고 관심에도 없는 종목은 매수일을 알릴 필요가 없다.
             let isWatched = try all(WatchItemEntity.self).contains { $0.code == code }
             guard try isWatched || PositionCalculator.position(trades).quantity > 0 else { continue }
-            for record in records {
-                let date = calendar.lastBuyDate(recordDate: record.recordDate)
+            for (recordDate, sameDay) in Dictionary(grouping: records, by: \.recordDate) {
+                let date = calendar.lastBuyDate(recordDate: recordDate)
                 guard date >= asOf else { continue }
                 schedule.insert(ScheduleItem(
-                    code: code, name: name, kind: .lastBuy, date: date, net: nil, isAmountKnown: record.amount > 0,
-                    isEstimated: false, isOutlierAdjusted: false, isApproximate: calendar.isApproximate(record.recordDate)))
+                    code: code, name: name, kind: .lastBuy, date: date, net: nil, isAmountKnown: sameDay.contains { $0.amount > 0 },
+                    isEstimated: false, isOutlierAdjusted: false, isApproximate: calendar.isApproximate(recordDate), source: nil))
             }
         }
         let summary = ForecastSummary(payments: payments)
@@ -120,7 +124,8 @@ extension MarketStore {
             .sorted { $0.key < $1.key }
             .compactMap { entity -> DividendOverride? in
                 guard let amount = entity.overrideAmount, let date = DayDate(parsing: entity.recordDate), let kind = DividendKind(rawValue: entity.kind) else { return nil }
-                return DividendOverride(code: entity.code, recordDate: date, kind: kind, amount: amount, payDate: entity.overridePayDate.flatMap(DayDate.init(parsing:)))
+                return DividendOverride(code: entity.code, recordDate: date, kind: kind, amount: amount, payDate: entity.overridePayDate.flatMap(DayDate.init(parsing:)),
+                    hidesPayDate: entity.hidesPayDate ? true : nil)
             }
         return BackupFile(trades: try trades(code: nil), watchItems: try watchEntries(), overrides: overrides, criteria: try criteria(), taxRate: taxRate)
     }
@@ -151,6 +156,7 @@ extension MarketStore {
             for entity in dividends.values where entity.overrideAmount != nil {
                 entity.overrideAmount = nil
                 entity.overridePayDate = nil
+                entity.hidesPayDate = false
             }
             for item in backup.overrides {
                 let key = DividendEntity.key(item.code, item.recordDate, item.kind)
@@ -158,6 +164,7 @@ extension MarketStore {
                 if dividends.updateValue(entity, forKey: key) == nil { modelContext.insert(entity) }
                 entity.overrideAmount = item.amount
                 entity.overridePayDate = item.payDate?.compact
+                entity.hidesPayDate = item.hidesPayDate ?? false
             }
             for entity in dividends.values where entity.apiAmount == nil && entity.overrideAmount == nil { modelContext.delete(entity) }
 

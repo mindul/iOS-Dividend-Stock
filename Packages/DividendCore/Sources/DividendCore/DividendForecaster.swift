@@ -3,6 +3,7 @@ import Foundation
 public struct ExpectedPayment: Hashable, Sendable {
     public let code: String
     public let recordDate: DayDate
+    public let kind: DividendKind
     public let payDate: DayDate?
     public let perShare: Decimal
     public let quantity: Int
@@ -50,7 +51,7 @@ public enum DividendForecaster {
             guard quantity > 0 else { return nil }
             let gross = perShare * Decimal(quantity)
             return ExpectedPayment(
-                code: record.code, recordDate: record.recordDate, payDate: record.payDate, perShare: perShare,
+                code: record.code, recordDate: record.recordDate, kind: record.kind, payDate: record.payDate, perShare: perShare,
                 quantity: quantity, gross: gross, net: afterTax(gross, rate: taxRate),
                 isEstimated: isEstimated, isOutlierAdjusted: isAdjusted)
         }

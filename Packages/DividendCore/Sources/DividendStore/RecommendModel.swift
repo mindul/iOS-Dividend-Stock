@@ -34,6 +34,7 @@ public final class RecommendModel {
     public var message: String?
     public var needsDownloadConsent = false
 
+    @ObservationIgnored private var hasLoaded = false
     @ObservationIgnored private let store: MarketStore
     @ObservationIgnored private let sync: ScreenerSync
     @ObservationIgnored private let now: @Sendable () -> Date
@@ -47,8 +48,22 @@ public final class RecommendModel {
     public var rows: [ScreenRow] { sorted(output?.matches ?? []) }
     public var unavailableRows: [ScreenRow] { sorted(output?.unavailable ?? []) }
 
-    /// 지난번에 쓴 조건을 불러온다.
+    /// 지난번에 쓴 조건을 한 번만 불러온다. 입력 중인 조건을 덮어쓰지 않는다.
     public func load() async {
+        guard !hasLoaded else { return }
+        hasLoaded = true
+        await readCriteria()
+    }
+
+    /// 백업을 가져와 저장된 조건이 바뀌었을 때 부른다.
+    public func criteriaReplaced() async {
+        hasLoaded = true
+        errors = [:]
+        output = nil
+        await readCriteria()
+    }
+
+    private func readCriteria() async {
         guard let limits = try? await store.criteria().limits else { return }
         texts = limits.mapValues { "\($0)" }
     }

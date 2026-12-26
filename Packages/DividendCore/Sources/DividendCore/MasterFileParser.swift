@@ -37,6 +37,10 @@ public enum MasterFileParser {
             guard let value = String(data: Data(line[range]), encoding: korean) else { throw MasterFileError.unexpectedFormat }
             return value.trimmingCharacters(in: .whitespaces)
         }
+        /// 긴 이름은 40바이트에서 잘려 마지막 글자가 반만 남을 수 있다.
+        func nameText() throws -> String {
+            do { return try text(21..<tailStart) } catch { return try text(21..<tailStart - 1) }
+        }
         func field(_ range: Range<Int>) throws -> String {
             try text(range.lowerBound + tailStart..<range.upperBound + tailStart)
         }
@@ -54,7 +58,7 @@ public enum MasterFileParser {
             default: throw MasterFileError.unexpectedFormat
             }
         }
-        let code = try text(0..<9), name = try text(21..<tailStart)
+        let code = try text(0..<9), name = try nameText()
         let group = try field(0..<2)
         guard !code.isEmpty, !name.isEmpty, group.wholeMatch(of: /[A-Z]{2}/) != nil else {
             throw MasterFileError.unexpectedFormat

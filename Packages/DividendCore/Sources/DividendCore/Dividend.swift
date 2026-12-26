@@ -15,6 +15,17 @@ public enum DividendStatus: Sendable {
     case undetermined
 }
 
+/// 한 종목 안에서 배당 한 건을 구분하는 값.
+public struct DividendKey: Hashable, Sendable {
+    public let recordDate: DayDate
+    public let kind: DividendKind
+
+    public init(recordDate: DayDate, kind: DividendKind) {
+        self.recordDate = recordDate
+        self.kind = kind
+    }
+}
+
 public struct DividendRecord: Hashable, Codable, Sendable {
     public let code: String
     public let recordDate: DayDate
@@ -29,6 +40,8 @@ public struct DividendRecord: Hashable, Codable, Sendable {
         self.amount = amount
         self.payDate = payDate
     }
+
+    public var key: DividendKey { DividendKey(recordDate: recordDate, kind: kind) }
 
     public var status: DividendStatus {
         guard amount > 0 else { return .undetermined }

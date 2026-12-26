@@ -11,6 +11,7 @@ enum NotificationService {
         let center = UNUserNotificationCenter.current()
         center.removeAllPendingNotificationRequests()
         for item in planned {
+            if Task.isCancelled { return }
             let content = UNMutableNotificationContent()
             content.title = item.title
             content.body = item.body

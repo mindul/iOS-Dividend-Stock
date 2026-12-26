@@ -66,20 +66,30 @@ public actor RefreshService {
         return RefreshReport(failedCodes: failed, message: firstError.map(ErrorText.describe), needsCredentials: needsCredentials)
     }
 
+    /// 시세를 못 받아도 배당은 받는다. 상장폐지된 종목은 요청하지 않는다.
     private nonisolated func update(_ code: String, includesDividends: Bool, force: Bool) async -> (any Error)? {
         do {
-            let quoteAge = try await store.quote(code: code).map { now().timeIntervalSince($0.fetchedAt) } ?? .infinity
-            if force || quoteAge >= 600 { try await store.apply(quote: quotes.quote(code: code)) }
-            guard includesDividends else { return nil }
-            let dividendAge = try await store.dividendsDate(code: code).map { now().timeIntervalSince($0) } ?? .infinity
-            if force || dividendAge >= 86_400 {
-                let period = DividendPeriod(today: .today(now: now()))
-                let records = try await dividends.dividends(code: code, from: period.from, to: period.to)
-                try await store.apply(dividends: records, for: code, fetchedAt: now())
-            }
-            return nil
+            if try await store.listingsDate() != nil, try await !store.isListed(code: code) { return nil }
         } catch {
             return error
         }
+        var firstError: (any Error)?
+        do { try await updateQuote(code, force: force) } catch { firstError = error }
+        guard includesDividends else { return firstError }
+        do { try await updateDividends(code, force: force) } catch { firstError = firstError ?? error }
+        return firstError
+    }
+
+    private nonisolated func updateQuote(_ code: String, force: Bool) async throws {
+        let age = try await store.quote(code: code).map { now().timeIntervalSince($0.fetchedAt) } ?? .infinity
+        if force || age >= 600 { try await store.apply(quote: quotes.quote(code: code)) }
+    }
+
+    private nonisolated func updateDividends(_ code: String, force: Bool) async throws {
+        let age = try await store.dividendsDate(code: code).map { now().timeIntervalSince($0) } ?? .infinity
+        guard force || age >= 86_400 else { return }
+        let period = DividendPeriod(today: .today(now: now()))
+        let records = try await dividends.dividends(code: code, from: period.from, to: period.to)
+        try await store.apply(dividends: records, for: code, fetchedAt: now())
     }
 }

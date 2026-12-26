@@ -7,12 +7,47 @@ import Testing
     @Test func overrideSurvivesRefresh() async throws {
         let s = try makeStore()
         try await s.apply(dividends: ktngDividends, for: "033780", fetchedAt: now)
-        try await s.setOverride(code: "033780", recordDate: day("20260821"), kind: .interim, amount: 2100, payDate: nil)
+        try await s.setOverride(code: "033780", recordDate: day("20260821"), kind: .interim, amount: 2100, payDate: day("20260907"))
         try await s.apply(dividends: ktngDividends, for: "033780", fetchedAt: now)
         let r = try #require(try await s.dividendRecords(code: "033780").first { $0.recordDate == day("20260821") })
         #expect(r.amount == 2100 && r.payDate == day("20260907"))
         try await s.setOverride(code: "033780", recordDate: day("20260821"), kind: .interim, amount: nil, payDate: nil)
         #expect(try await s.dividendRecords(code: "033780").contains { $0.amount == 2000 })
+    }
+    @Test func removedPayDateStaysRemoved() async throws {
+        let s = try makeStore()
+        try await s.apply(dividends: ktngDividends, for: "033780", fetchedAt: now)
+        try await s.setOverride(code: "033780", recordDate: day("20260821"), kind: .interim, amount: 2100, payDate: nil)
+        try await s.apply(dividends: ktngDividends, for: "033780", fetchedAt: now)
+        let r = try #require(try await s.dividendRecords(code: "033780").first { $0.amount == 2100 })
+        #expect(r.payDate == nil)
+        let backup = try await s.exportBackup(taxRate: 0), other = try makeStore()
+        try await other.apply(dividends: ktngDividends, for: "033780", fetchedAt: now)
+        try await other.importBackup(BackupFile.decode(backup.encoded()))
+        let restored = try #require(try await other.dividendRecords(code: "033780").first { $0.amount == 2100 })
+        #expect(restored.payDate == nil)
+    }
+    @Test func payDatePublishedAfterOverrideIsUsed() async throws {
+        let s = try makeStore()
+        try await s.apply(dividends: ktngDividends, for: "033780", fetchedAt: now)
+        try await s.setOverride(code: "033780", recordDate: day("20261231"), kind: .settlement, amount: 4800, payDate: nil)
+        try await s.apply(dividends: [dividend("033780", "20261231", .settlement, 4800, "20270427")], for: "033780", fetchedAt: now)
+        #expect(try await s.dividendRecords(code: "033780").first { $0.recordDate == day("20261231") }?.payDate == day("20270427"))
+    }
+    @Test func overrideMarksOnlyItsOwnKind() async throws {
+        let s = try makeStore()
+        let pair = [dividend("1", "20260630", .settlement, 100, "20260801"), dividend("1", "20260630", .interim, 50, "20260801")]
+        try await s.apply(dividends: pair, for: "1", fetchedAt: now)
+        try await s.setOverride(code: "1", recordDate: day("20260630"), kind: .interim, amount: 60, payDate: day("20260801"))
+        #expect(try await s.overriddenKeys(code: "1") == [pair[1].key])
+    }
+    @Test func largeDropInListingsIsRejected() async throws {
+        let s = try makeStore(), many = (100_000..<101_200).map { listing("\($0)") }
+        try await s.apply(listings: many, at: now)
+        await #expect(throws: MasterFileError.tooFewListings) { try await s.apply(listings: Array(many.prefix(900)), at: now) }
+        #expect(try await s.isListed(code: "101199"))
+        try await s.apply(listings: Array(many.prefix(1_190)), at: now)
+        #expect(try await !s.isListed(code: "101199"))
     }
     @Test func vanishedRowsAreRemovedUnlessOverridden() async throws {
         let s = try makeStore()

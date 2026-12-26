@@ -67,6 +67,8 @@ import SwiftData
     var apiPayDate: String?
     var overrideAmount: Decimal?
     var overridePayDate: String?
+    /// 받은 지급일이 있어도 쓰지 않는다. 사용자가 지급일을 지운 경우다.
+    var hidesPayDate = false
 
     init(code: String, recordDate: DayDate, kind: DividendKind) {
         key = Self.key(code, recordDate, kind)
@@ -79,7 +81,7 @@ import SwiftData
 
     var record: DividendRecord? {
         guard let date = DayDate(parsing: recordDate), let kind = DividendKind(rawValue: kind), let amount = overrideAmount ?? apiAmount else { return nil }
-        return DividendRecord(code: code, recordDate: date, kind: kind, amount: amount, payDate: (overridePayDate ?? apiPayDate).flatMap(DayDate.init(parsing:)))
+        return DividendRecord(code: code, recordDate: date, kind: kind, amount: amount, payDate: (overridePayDate ?? (hidesPayDate ? nil : apiPayDate)).flatMap(DayDate.init(parsing:)))
     }
 }
 
