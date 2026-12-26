@@ -19,6 +19,7 @@ struct HoldingsView: View {
                     }
                     .listRowBackground(Color.clear)
                 }
+                if let total = HoldingTotal(app.holdings), !editing.isActive { HoldingTotalSection(total: total) }
                 if !app.holdings.isEmpty {
                     Section {
                         ForEach(app.holdings) { row in
@@ -40,6 +41,24 @@ struct HoldingsView: View {
                 addTitle: "종목 추가", add: { isSearching = true }, delete: app.deleteHoldings))
             .refreshable { await app.refresh(force: true) }
             .sheet(isPresented: $isSearching) { AddTradeSheet() }
+        }
+    }
+}
+
+private struct HoldingTotalSection: View {
+    let total: HoldingTotal
+
+    var body: some View {
+        Section {
+            ValueRow(title: "총 매입금액", value: Formatting.won(total.cost))
+            ValueRow(title: "총 평가금액", value: total.value.map(Formatting.won) ?? "시세 없음")
+            if let profit = total.profit {
+                ValueRow(
+                    title: "전체 손익", value: Formatting.signedWon(profit) + (total.profitRate.map { " (\(Formatting.percent(abs($0))))" } ?? ""),
+                    color: .change(profit))
+            }
+        } footer: {
+            if total.unpricedCount > 0 { Text("시세가 없는 \(total.unpricedCount)종목은 평가금액과 손익에서 뺐습니다.") }
         }
     }
 }

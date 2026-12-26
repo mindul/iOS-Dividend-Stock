@@ -18,6 +18,12 @@ public struct WatchRow: Identifiable, Sendable {
     }
 }
 
+/// 백업을 가져오기 직전에 보관한 기록.
+public struct PreviousRecords: Codable, Equatable, Sendable {
+    public let savedAt: Date
+    public let data: Data
+}
+
 /// 배당·보유·관심 화면이 함께 쓰는 상태.
 @MainActor @Observable
 public final class AppModel {
@@ -31,6 +37,9 @@ public final class AppModel {
     public private(set) var failedCodes: Set<String> = []
     public private(set) var hasCredentials = false
     public var message: String?
+    public private(set) var previousRecords: PreviousRecords? {
+        didSet { defaults.set(previousRecords.flatMap { try? JSONEncoder().encode($0) }, forKey: "previousRecords") }
+    }
 
     /// 배당소득세율(%).
     public var taxPercent: Decimal { didSet { defaults.set("\(taxPercent)", forKey: "taxPercent") } }
@@ -62,6 +71,7 @@ public final class AppModel {
         taxPercent = defaults.string(forKey: "taxPercent").flatMap { Decimal(string: $0) } ?? Decimal(string: "15.4")!
         notificationsEnabled = defaults.bool(forKey: "notificationsEnabled")
         hasCredentials = (try? vault.load()) != nil
+        previousRecords = defaults.data(forKey: "previousRecords").flatMap { try? JSONDecoder().decode(PreviousRecords.self, from: $0) }
     }
 
     public var watchCodes: Set<String> { Set(watch.map(\.id)) }
@@ -173,7 +183,16 @@ public final class AppModel {
 
     public func importBackup(_ data: Data) async throws {
         let backup = try BackupFile.decode(data)
-        try await store.importBackup(backup)
+        try backup.validate()
+        // 도중에 앱이 꺼져도 되돌릴 수 있도록 바꾸기 전에 보관한다.
+        let older = previousRecords, current = try await store.exportBackup(taxRate: taxRate)
+        if !(current.trades.isEmpty && current.watchItems.isEmpty && current.overrides.isEmpty) {
+            previousRecords = PreviousRecords(savedAt: now(), data: try current.encoded())
+        }
+        do { try await store.importBackup(backup) } catch {
+            previousRecords = older
+            throw error
+        }
         taxPercent = backup.taxRate * 100
         await reload()
     }

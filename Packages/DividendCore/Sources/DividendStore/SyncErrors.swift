@@ -21,6 +21,18 @@ public enum ErrorText {
     }
 }
 
+extension ErrorText {
+    /// 파일을 고르거나 저장할 때의 오류. 사용자가 취소했으면 nil.
+    public static func describeFile(_ error: any Error) -> String? {
+        switch error {
+        case CocoaError.userCancelled: nil
+        case CocoaError.fileWriteOutOfSpace: "저장 공간이 부족해 파일을 저장하지 못했습니다."
+        case is BackupError, is PositionError: describe(error)
+        default: "파일을 저장하거나 읽지 못했습니다. 다른 위치를 골라 다시 시도하세요."
+        }
+    }
+}
+
 extension URLError {
     var isConnectionProblem: Bool {
         [.notConnectedToInternet, .networkConnectionLost, .cannotFindHost, .cannotConnectToHost, .dataNotAllowed].contains(code)

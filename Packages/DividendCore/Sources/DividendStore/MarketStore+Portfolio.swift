@@ -19,6 +19,31 @@ public struct HoldingRow: Identifiable, Sendable {
     }
 }
 
+/// 보유 종목 전체의 합계.
+public struct HoldingTotal: Equatable, Sendable {
+    public let cost: Decimal
+    /// 시세가 있는 종목만 더한다. 하나도 없으면 nil.
+    public let value, profit, profitRate: Decimal?
+    public let unpricedCount: Int
+
+    public init?(_ rows: [HoldingRow]) {
+        guard !rows.isEmpty else { return nil }
+        func total(_ rows: [HoldingRow], _ amount: (HoldingRow) -> Decimal) -> Decimal {
+            var sum = rows.reduce(Decimal(0)) { $0 + amount($1) }, rounded = Decimal()
+            NSDecimalRound(&rounded, &sum, 0, .plain)
+            return rounded
+        }
+        let priced = rows.filter { $0.price != nil }
+        let pricedCost = total(priced) { $0.position.averagePrice * Decimal($0.position.quantity) }
+        let value = total(priced) { ($0.price ?? 0) * Decimal($0.position.quantity) }
+        cost = total(rows) { $0.position.averagePrice * Decimal($0.position.quantity) }
+        self.value = priced.isEmpty ? nil : value
+        profit = priced.isEmpty ? nil : value - pricedCost
+        profitRate = pricedCost > 0 ? (value - pricedCost) / pricedCost * 100 : nil
+        unpricedCount = rows.count - priced.count
+    }
+}
+
 public struct ScheduleItem: Identifiable, Hashable, Sendable {
     public let code, name: String
     public let kind: NotificationEvent.Kind

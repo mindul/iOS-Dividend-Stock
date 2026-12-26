@@ -65,6 +65,7 @@ final class FlowTests: DemoTestCase {
         buy(app, "KT&G", quantity: "10", price: "100000")
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS '595,000원'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10))
+        for text in ["총 매입금액, 1,000,000원", "총 평가금액, 1,595,000원"] { XCTAssertTrue(app.staticTexts[text].exists, text) }
         shoot(app, "2-holdings")
         row.tap()
         XCTAssertTrue(app.staticTexts["거래 기록"].waitForExistence(timeout: 5))

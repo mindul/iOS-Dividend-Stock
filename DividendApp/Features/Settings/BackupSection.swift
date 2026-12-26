@@ -34,10 +34,23 @@ struct BackupSection: View {
                 }
             }
             .fileExporter(isPresented: $isExporting, document: document, contentType: .json, defaultFilename: fileName) {
-                if case .success = $0 { result = "백업 파일을 저장했습니다." }
+                switch $0 {
+                case .success: result = "백업 파일을 저장했습니다."
+                case .failure(let error): result = ErrorText.describeFile(error) ?? result
+                }
             }
             Button("가져오기", systemImage: "square.and.arrow.down") { isImporting = true }
                 .fileImporter(isPresented: $isImporting, allowedContentTypes: [.json], onCompletion: read)
+            if let previous = app.previousRecords {
+                Button { pending = previous.data } label: {
+                    Label {
+                        VStack(alignment: .leading) {
+                            Text("가져오기 전 기록으로 되돌리기")
+                            Text("\(previous.savedAt.formatted(date: .abbreviated, time: .shortened)) 보관").font(.caption).foregroundStyle(.secondary)
+                        }
+                    } icon: { Image(systemName: "arrow.uturn.backward") }
+                }
+            }
             if let result { Text(result).font(.subheadline) }
         } header: {
             Text("백업")
@@ -50,25 +63,31 @@ struct BackupSection: View {
                     do {
                         try await app.importBackup(data)
                         await recommend.criteriaReplaced()
-                        result = "백업을 가져왔습니다."
+                        result = "기록을 바꿨습니다."
                         await app.refresh(force: false)
                     } catch { result = ErrorText.describe(error) }
                 }
             }
             Button("취소", role: .cancel) {}
         } message: { _ in
-            Text("지금 저장된 거래와 관심종목은 백업 내용으로 대체됩니다.")
+            Text("지금 저장된 거래, 관심종목, 조건이 선택한 백업 내용으로 바뀝니다. 지금 기록은 앱에 보관해 두므로 되돌릴 수 있습니다.")
         }
     }
 
     private func read(_ selection: Result<URL, any Error>) {
-        guard case .success(let url) = selection else { return }
+        let url: URL
+        switch selection {
+        case .success(let selected): url = selected
+        case .failure(let error):
+            result = ErrorText.describeFile(error) ?? result
+            return
+        }
         let hasAccess = url.startAccessingSecurityScopedResource()
         defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
         do {
             let data = try Data(contentsOf: url)
             try BackupFile.decode(data).validate()
             pending = data
-        } catch { result = ErrorText.describe(error) }
+        } catch { result = ErrorText.describeFile(error) }
     }
 }
