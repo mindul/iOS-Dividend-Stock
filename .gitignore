@@ -1,0 +1,8 @@
+.env
+.env.*
+.build/
+DerivedData/
+*.xcodeproj
+xcuserdata/
+.DS_Store
+.superpowers/
