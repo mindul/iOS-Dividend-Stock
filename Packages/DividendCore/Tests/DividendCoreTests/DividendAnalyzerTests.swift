@@ -23,6 +23,22 @@ import Testing
     @Test func futurePendingDividendIsNotTrailing() {
         #expect(DividendAnalyzer.trailing(Samples.macquarie, asOf: d).reported == 730)
     }
+    @Test(arguments: ["20261231", "20270226"]) func announcedButUnpaidIsNotTrailing(asOf: String) {
+        #expect(DividendAnalyzer.trailing(Samples.macquarie, asOf: DayDate(parsing: asOf)!).reported == 730)
+    }
+    @Test func missingPayDateCountsOnceItMustHaveBeenPaid() {
+        let r = [Samples.record("1", "20251231", "결산", 500, "")]
+        #expect(DividendAnalyzer.trailing(r, asOf: DayDate(parsing: "20260301")!).reported == 0)
+        #expect(DividendAnalyzer.trailing(r, asOf: d).reported == 500)
+    }
+    @Test func earlierPayDateThanLastYearIsNotCountedTwice() {
+        let r = [Samples.record("1", "20241231", "결산", 500, "20250425"), Samples.record("1", "20251231", "결산", 600, "20260410")]
+        #expect(DividendAnalyzer.trailing(r, asOf: DayDate(parsing: "20260415")!).reported == 600)
+    }
+    @Test func monthlyDividendsAreAllCounted() {
+        let r = (1...12).map { Samples.record("1", String(format: "2026%02d28", $0), "분기", 100, String(format: $0 < 12 ? "2026%02d10" : "2027%02d10", $0 % 12 + 1)) }
+        #expect(DividendAnalyzer.trailing(r, asOf: DayDate(parsing: "20270115")!).reported == 1200)
+    }
     @Test func januaryKeepsLastYearsSettlement() {
         #expect(DividendAnalyzer.trailing(Samples.samsungPref, asOf: DayDate(parsing: "20270115")!).reported == 5914)
     }

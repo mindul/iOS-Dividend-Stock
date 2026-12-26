@@ -40,11 +40,11 @@ public actor MarketStore {
             }
         }
         for missing in existing.values { missing.isListed = false }
-        try setSyncDate(date, for: "listings")
+        try updateSyncDate(date, for: .listings)
         try modelContext.save()
     }
 
-    public func listingsDate() throws -> Date? { try syncState("listings")?.date }
+    public func listingsDate() throws -> Date? { try syncDate(.listings) }
 
     public func listing(code: String) throws -> StockListing? { try stock(code)?.listing }
 
@@ -305,6 +305,10 @@ public actor MarketStore {
         try all(StockEntity.self).filter { $0.isListed && $0.listing.isScreenable }.compactMap(\.dividendsFetchedAt).min()
     }
 
+    func outdatedCount(before cutoff: Date, asOf: DayDate) throws -> Int {
+        Set(try codesNeedingDividends(before: cutoff) + codesNeedingPerShare(before: cutoff, asOf: asOf)).count
+    }
+
     func codesNeedingDividends(before cutoff: Date) throws -> [String] {
         try all(StockEntity.self)
             .filter { $0.isListed && $0.listing.isScreenable && ($0.dividendsFetchedAt ?? .distantPast) < cutoff }
@@ -334,11 +338,26 @@ public actor MarketStore {
         try modelContext.fetch(FetchDescriptor<WatchItemEntity>(predicate: #Predicate { $0.code == code })).first
     }
 
-    private func syncState(_ key: String) throws -> SyncStateEntity? {
-        try modelContext.fetch(FetchDescriptor<SyncStateEntity>(predicate: #Predicate { $0.key == key })).first
+    enum SyncKey: String { case listings, completed, forcedStart }
+
+    func syncDate(_ key: SyncKey) throws -> Date? { try syncState(key)?.date }
+
+    func setSyncDate(_ date: Date?, for key: SyncKey) throws {
+        try updateSyncDate(date, for: key)
+        try modelContext.save()
     }
 
-    private func setSyncDate(_ date: Date, for key: String) throws {
-        if let state = try syncState(key) { state.date = date } else { modelContext.insert(SyncStateEntity(key: key, date: date)) }
+    private func syncState(_ key: SyncKey) throws -> SyncStateEntity? {
+        let key = key.rawValue
+        return try modelContext.fetch(FetchDescriptor<SyncStateEntity>(predicate: #Predicate { $0.key == key })).first
+    }
+
+    private func updateSyncDate(_ date: Date?, for key: SyncKey) throws {
+        switch (try syncState(key), date) {
+        case (let state?, let date?): state.date = date
+        case (let state?, nil): modelContext.delete(state)
+        case (nil, let date?): modelContext.insert(SyncStateEntity(key: key.rawValue, date: date))
+        case (nil, nil): break
+        }
     }
 }

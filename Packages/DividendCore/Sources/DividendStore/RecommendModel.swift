@@ -27,6 +27,10 @@ public final class RecommendModel {
     public private(set) var progress: SyncProgress?
     public private(set) var isSearching = false
     public private(set) var updatedAt: Date?
+    /// 가격이 들어 있는 종목 목록을 받은 시각.
+    public private(set) var listingsAt: Date?
+    /// 새로 받아야 할 종목 수.
+    public private(set) var outdatedCount = 0
     public var message: String?
     public var needsDownloadConsent = false
 
@@ -49,7 +53,7 @@ public final class RecommendModel {
         texts = limits.mapValues { "\($0)" }
     }
 
-    /// 받아야 할 데이터가 있으면 먼저 동의를 구한다.
+    /// 처음 받을 때만 동의를 구한다. 받은 데이터가 있으면 오래됐어도 먼저 조회한다.
     public func search(allowsDownload: Bool = false, force: Bool = false) async {
         guard !isSearching, let criteria = parse() else { return }
         isSearching = true
@@ -57,17 +61,25 @@ public final class RecommendModel {
         message = nil
         do {
             try await store.saveCriteria(criteria)
-            let needsSync = await sync.needsSync()
-            if force || needsSync {
-                guard allowsDownload else {
-                    needsDownloadConsent = true
-                    return
-                }
+            if allowsDownload {
                 needsDownloadConsent = false
                 await download(force: force)
+            } else if try await sync.status() == .firstDownload {
+                needsDownloadConsent = true
+                return
+            } else if let error = try await sync.refreshListings() {
+                message = ErrorText.describe(error)
             }
-            output = try await store.screen(criteria, asOf: .today(now: now()))
+            switch try await sync.status() {
+            case .firstDownload: return
+            case .outdated(let count): outdatedCount = count
+            case .current: outdatedCount = 0
+            }
+            // 메인 스레드에서 바로 부르면 ModelActor가 메인에서 실행되어 화면이 멈춘다.
+            let store = store, today = DayDate.today(now: now())
+            output = try await Task.detached { try await store.screen(criteria, asOf: today) }.value
             updatedAt = try await store.oldestDividendsDate()
+            listingsAt = try await store.listingsDate()
         } catch {
             message = ErrorText.describe(error)
         }
@@ -98,12 +110,16 @@ public final class RecommendModel {
         progress = SyncProgress(phase: .listings, completed: 0, total: 0)
         defer { progress = nil }
         do {
-            let failed = try await sync.run(force: force) { [weak self] value in
+            let report = try await sync.run(force: force) { [weak self] value in
                 Task { @MainActor in if self?.progress != nil { self?.progress = value } }
             }
-            if !failed.isEmpty { message = "\(failed.count)개 종목은 받지 못했습니다. 다시 조회하면 이어서 받습니다." }
+            if !report.failedCodes.isEmpty {
+                message = "\(report.failedCodes.count)개 종목은 받지 못했습니다. 이어서 받기를 누르면 그 종목만 다시 받습니다."
+            } else if let error = report.listingError {
+                message = ErrorText.describe(error)
+            }
         } catch is CancellationError {
-            message = "중단했습니다. 다시 조회하면 남은 종목부터 이어서 받습니다."
+            message = "중단했습니다. 다음에 남은 종목부터 이어서 받습니다."
         } catch {
             message = ErrorText.describe(error)
         }

@@ -8,7 +8,9 @@ public struct WatchRow: Identifiable, Sendable {
     public let row: ScreenRow
     public let result: ScreenResult
     public let isListed: Bool
-    public let hasQuote: Bool
+    /// 현재가를 받은 시각. 아직 받지 못했으면 nil.
+    public let quoteDate: Date?
+    public var hasQuote: Bool { quoteDate != nil }
 
     public var reachedTarget: Bool {
         guard hasQuote, isListed, let target = entry.targetPrice else { return false }
@@ -83,7 +85,7 @@ public final class AppModel {
                 guard let entry = entries[row.id] else { continue }
                 rows.append(WatchRow(
                     entry: entry, row: row, result: criteria.evaluate(row.metrics),
-                    isListed: try await store.isListed(code: row.id), hasQuote: try await store.quote(code: row.id) != nil))
+                    isListed: try await store.isListed(code: row.id), quoteDate: try await store.quote(code: row.id)?.fetchedAt))
             }
             watch = rows.enumerated()
                 .sorted { ($1.element.result.passCount, $0.offset) < ($0.element.result.passCount, $1.offset) }

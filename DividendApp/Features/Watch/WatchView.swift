@@ -45,6 +45,7 @@ struct WatchView: View {
 }
 
 private struct WatchRowView: View {
+    @Environment(AppModel.self) private var app
     let item: WatchRow
 
     var body: some View {
@@ -57,6 +58,12 @@ private struct WatchRowView: View {
             Text(price).font(.subheadline).monospacedDigit()
             FlowText(parts: CriterionKind.allCases.filter { $0 != .marketCap || item.result.verdicts[$0] != nil }.map(part))
                 .font(.subheadline)
+            if let date = item.quoteDate, item.isListed {
+                Text("시세 기준 \(date.formatted(date: .abbreviated, time: .shortened))").font(.caption).foregroundStyle(.secondary)
+            }
+            if app.failedCodes.contains(item.id) {
+                Label("이번 갱신 실패", systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.secondary)
+            }
             if item.reachedTarget { Label("목표 매수가 도달", systemImage: "target").font(.subheadline).foregroundStyle(.tint) }
             if !item.entry.memo.isEmpty { Text(item.entry.memo).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
         }

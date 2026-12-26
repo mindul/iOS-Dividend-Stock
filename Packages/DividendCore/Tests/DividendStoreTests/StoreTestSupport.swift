@@ -42,6 +42,7 @@ actor FakeProvider: QuoteProvider, DividendProvider, StockDirectory {
         self.stocks = stocks
         self.payers = payers
     }
+    func set(stocks: [StockListing]) { self.stocks = stocks }
     func set(listingError: (any Error)?) { self.listingError = listingError }
     func set(failures: [String: any Error]) { self.failures = failures }
     func set(onDividend: (@Sendable (Int) -> Void)?) { self.onDividend = onDividend }

@@ -7,6 +7,20 @@ public struct SyncProgress: Sendable, Equatable {
     public let completed, total: Int
 }
 
+public enum SyncStatus: Sendable, Equatable {
+    /// 전체 데이터를 끝까지 받은 적이 없다.
+    case firstDownload
+    /// 조회는 할 수 있지만 새로 받아야 할 종목이 있다.
+    case outdated(Int)
+    case current
+}
+
+public struct SyncReport: Sendable {
+    public let failedCodes: Set<String>
+    /// 종목 목록을 갱신하지 못해 이전 목록을 썼을 때의 오류.
+    public let listingError: (any Error)?
+}
+
 /// 추천배당주 조회에 쓸 전체 시장 데이터를 받는다. 중단하면 다음 실행 때 남은 종목부터 받는다.
 public actor ScreenerSync {
     private static let maximumAge: TimeInterval = 7 * 86_400
@@ -29,33 +43,38 @@ public actor ScreenerSync {
         self.now = now
     }
 
-    public func needsSync() async -> Bool {
+    public func status() async throws -> SyncStatus {
+        guard try await store.syncDate(.completed) != nil else { return .firstDownload }
+        let count = try await store.outdatedCount(before: try await cutoff(), asOf: .today(now: now()))
+        return count == 0 ? .current : .outdated(count)
+    }
+
+    /// 하루가 지난 종목 목록을 갱신한다. 실패하면 이전 목록을 두고 오류를 돌려준다.
+    public func refreshListings(force: Bool = false) async throws -> (any Error)? {
+        let age = try await store.listingsDate().map { now().timeIntervalSince($0) } ?? .infinity
+        guard force || age >= 86_400 else { return nil }
         do {
-            guard try await store.listingsDate() != nil else { return true }
-            let cutoff = now().addingTimeInterval(-Self.maximumAge)
-            if try await !store.codesNeedingDividends(before: cutoff).isEmpty { return true }
-            return try await !store.codesNeedingPerShare(before: cutoff, asOf: .today(now: now())).isEmpty
+            try await store.apply(listings: directory.listings(), at: now())
+            return nil
         } catch {
-            return true
+            try Task.checkCancellation()
+            if age == .infinity { throw error }
+            return error
         }
     }
 
-    /// 받지 못한 종목코드를 돌려준다. 키나 네트워크 문제면 받은 데이터까지 저장하고 멈춘다.
-    @discardableResult
-    public func run(force: Bool, progress: @escaping @Sendable (SyncProgress) -> Void) async throws -> Set<String> {
-        progress(SyncProgress(phase: .listings, completed: 0, total: 0))
-        let listingAge = try await store.listingsDate().map { now().timeIntervalSince($0) } ?? .infinity
-        if force || listingAge >= 86_400 {
-            do {
-                try await store.apply(listings: directory.listings(), at: now())
-            } catch {
-                // 이전 목록이 있으면 그대로 쓴다.
-                try Task.checkCancellation()
-                if listingAge == .infinity { throw error }
-            }
-        }
+    /// 7일이 지났거나, 끝나지 않은 "새로 받기"보다 먼저 받은 데이터는 다시 받는다.
+    private func cutoff() async throws -> Date {
+        max(now().addingTimeInterval(-Self.maximumAge), try await store.syncDate(.forcedStart) ?? .distantPast)
+    }
 
-        let cutoff = force ? now().addingTimeInterval(1) : now().addingTimeInterval(-Self.maximumAge)
+    /// 키나 네트워크 문제면 받은 데이터까지 저장하고 멈춘다. `force`로 시작한 수집도 멈춘 곳부터 이어받는다.
+    @discardableResult
+    public func run(force: Bool, progress: @escaping @Sendable (SyncProgress) -> Void) async throws -> SyncReport {
+        progress(SyncProgress(phase: .listings, completed: 0, total: 0))
+        if force, try await store.syncDate(.forcedStart) == nil { try await store.setSyncDate(now(), for: .forcedStart) }
+        let listingError = try await refreshListings(force: force)
+        let cutoff = try await cutoff()
         let today = DayDate.today(now: now()), period = DividendPeriod(today: today)
         let store = store, dividends = dividends, quotes = quotes, fetchedAt = now()
 
@@ -67,8 +86,11 @@ public actor ScreenerSync {
             try await store.codesNeedingPerShare(before: cutoff, asOf: today), phase: .perShare, progress: progress,
             fetch: { try await quotes.quote(code: $0).perShare },
             save: { try await store.apply(perShareBatch: $0, fetchedAt: fetchedAt) }))
+        // 일부 종목만 실패했다면 다음에 그 종목만 다시 받도록 시작 시각을 남겨 둔다.
+        if failed.isEmpty { try await store.setSyncDate(nil, for: .forcedStart) }
+        try await store.setSyncDate(now(), for: .completed)
         progress(SyncProgress(phase: .done, completed: 1, total: 1))
-        return failed
+        return SyncReport(failedCodes: failed, listingError: listingError)
     }
 
     private func collect<Value: Sendable>(

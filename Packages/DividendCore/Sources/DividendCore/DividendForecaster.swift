@@ -56,8 +56,8 @@ public enum DividendForecaster {
         }
 
         let upcoming = announced.filter { record in
-            if let payDate = record.payDate { return payDate > asOf && payDate <= end }
-            return record.recordDate >= asOf.adding(days: -180)
+            if let payDate = record.payDate { return payDate >= asOf && payDate <= end }
+            return DividendAnalyzer.isPending(record, asOf: asOf)
         }
         var payments = try upcoming.compactMap {
             try payment($0, perShare: $0.amount, isEstimated: false, isAdjusted: false)

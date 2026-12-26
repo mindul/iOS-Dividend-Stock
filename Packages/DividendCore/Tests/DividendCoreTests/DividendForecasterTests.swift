@@ -52,6 +52,18 @@ import Testing
         let f = try forecast(r, asOf: "20270115")
         #expect(f.payments.map(\.payDate) == [day("20270220"), day("20270501")])
     }
+    @Test func unpaidDividendIsNotAlsoEstimated() throws {
+        let f = try forecast(Samples.macquarie, asOf: "20270115")
+        #expect(f.payments.filter(\.isEstimated).allSatisfy { $0.payDate != nil })
+        #expect(f.undatedNet == 2961)
+    }
+    @Test func paymentStaysOnItsPayDateAndIsNotAlsoASource() throws {
+        let r = [Samples.record("1", "20261130", "결산", 1000, "20270107")]
+        let onDay = try forecast(r, asOf: "20270107")
+        #expect(onDay.payments.map(\.payDate) == [day("20270107")] && onDay.payments.first?.isEstimated == false)
+        let after = try forecast(r, asOf: "20270108")
+        #expect(after.payments.map(\.payDate) == [day("20280107")] && after.payments.first?.isEstimated == true)
+    }
     @Test func netRoundsDown() throws {
         let f = try forecast([Samples.record("1", "20261130", "결산", 333, "20270105")], quantity: 1)
         #expect(f.confirmedNet == 281)

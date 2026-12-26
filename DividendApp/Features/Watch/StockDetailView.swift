@@ -50,6 +50,7 @@ struct StockDetailView: View {
 
     private var notes: String {
         var lines: [String] = []
+        if let date = watched?.quoteDate { lines.append("시세 기준 \(date.formatted(date: .abbreviated, time: .shortened))") }
         if let month = current.roeFiscalMonth, month.count == 6 { lines.append("ROE 실적 기준 \(month.prefix(4))년 \(Int(month.suffix(2)) ?? 0)월") }
         if current.metrics.usesCommonStock { lines.append("ROE, PER, PBR은 보통주 실적 기준") }
         if current.metrics.hasOutlier, let yield = current.metrics.reportedYield {

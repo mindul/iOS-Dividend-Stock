@@ -113,6 +113,16 @@ import Testing
         #expect(m.watch.allSatisfy(\.hasQuote) && m.watch.count == 2)
         #expect(await provider.quoteCalls.sorted() == ["000001", "033780"])
     }
+    @Test func failedQuoteKeepsItsOldTime() async throws {
+        let provider = FakeProvider(stocks: [ktng])
+        await provider.set(failures: ["033780": KISError.malformedResponse])
+        let m = try await model(provider)
+        let old = now - 3 * 86_400
+        try await m.store.apply(quote: Quote(code: "033780", price: 159_500, perShare: PerShare(eps: 1, bps: 1), fetchedAt: old))
+        try await m.toggleWatch(code: "033780")
+        await m.refresh(force: false)
+        #expect(m.watch.first?.quoteDate == old && m.failedCodes == ["033780"])
+    }
     // 키
     @Test func wrongKeyKeepsThePreviousOne() async throws {
         let m = try await model()

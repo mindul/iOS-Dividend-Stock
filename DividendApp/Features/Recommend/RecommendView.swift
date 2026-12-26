@@ -34,6 +34,13 @@ struct RecommendView: View {
                     Text("비워 두면 상관없음입니다. 관심종목도 같은 조건으로 판정합니다.")
                 }
                 if let message = model.message { Section { Label(message, systemImage: "info.circle").font(.subheadline) } }
+                if model.output != nil, model.outdatedCount > 0, model.progress == nil {
+                    Section {
+                        Text("\(model.outdatedCount.formatted())종목의 데이터를 새로 받을 수 있습니다. 지금은 저장된 데이터로 조회했습니다.").font(.subheadline)
+                        Button("이어서 받기", systemImage: "arrow.down.circle") { run { await model.search(allowsDownload: true); await app.reload() } }
+                            .disabled(model.isSearching)
+                    }
+                }
                 if let output = model.output { results(output) }
             }
             .navigationTitle("추천배당주")
@@ -71,14 +78,14 @@ struct RecommendView: View {
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 if let date = model.updatedAt { Text("배당 데이터 기준 \(date.formatted(date: .abbreviated, time: .omitted))") }
-                Text("가격과 비율은 직전 기준가로 계산해 현재가와 조금 다를 수 있습니다.")
+                if let date = model.listingsAt { Text("가격은 \(date.formatted(date: .abbreviated, time: .omitted))에 받은 기준가라 현재가와 다를 수 있습니다.") }
                 Text("입력한 조건에 맞는 종목이며 매수 권유가 아닙니다.")
             }
         }
         if !output.unavailable.isEmpty {
             Section { DisclosureGroup("값이 없어 제외 \(output.unavailable.count.formatted())종목") { ForEach(model.unavailableRows) { StockResultRow(row: $0) } } }
         }
-        Section { Button("데이터 새로 받기", systemImage: "arrow.clockwise") { run { await model.search(allowsDownload: true, force: true) } }.disabled(model.progress != nil) }
+        Section { Button("데이터 새로 받기", systemImage: "arrow.clockwise") { run { await model.search(allowsDownload: true, force: true) } }.disabled(model.isSearching) }
     }
 }
 

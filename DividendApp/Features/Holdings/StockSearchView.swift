@@ -33,6 +33,9 @@ struct StockSearchView: View {
                     ContentUnavailableView.search(text: text)
                 }
             }
+            .safeAreaInset(edge: .bottom) {
+                if let error, !results.isEmpty { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).padding().background(.bar) }
+            }
             .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "종목명 또는 종목코드")
             .navigationTitle("종목 찾기")
             .navigationBarTitleDisplayMode(.inline)
