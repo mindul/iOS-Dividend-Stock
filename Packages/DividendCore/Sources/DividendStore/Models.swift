@@ -119,6 +119,15 @@ import SwiftData
         memo = entry.memo
     }
 
+    func update(_ entry: TradeEntry) {
+        code = entry.code
+        side = entry.side.rawValue
+        date = entry.date.compact
+        quantity = entry.quantity
+        price = entry.price
+        memo = entry.memo
+    }
+
     var entry: TradeEntry? {
         guard let side = TradeSide(rawValue: side), let date = DayDate(parsing: date) else { return nil }
         return TradeEntry(id: id, code: code, side: side, date: date, quantity: quantity, price: price, memo: memo)

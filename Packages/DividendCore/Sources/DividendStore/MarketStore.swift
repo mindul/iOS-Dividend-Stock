@@ -5,6 +5,7 @@ import SwiftData
 public struct ScreenRow: Identifiable, Sendable {
     public var id: String { listing.code }
     public let listing: StockListing
+    /// 0이면 시세를 모른다.
     public let price: Decimal
     /// ROE 실적 기준년월. 우선주는 보통주의 값이다.
     public let roeFiscalMonth: String?
@@ -171,11 +172,7 @@ public actor MarketStore {
         _ = try PositionCalculator.position(others + [entry])
         let id = entry.id
         if let old = try modelContext.fetch(FetchDescriptor<TradeEntity>(predicate: #Predicate { $0.id == id })).first {
-            old.side = entry.side.rawValue
-            old.date = entry.date.compact
-            old.quantity = entry.quantity
-            old.price = entry.price
-            old.memo = entry.memo
+            old.update(entry)
         } else {
             modelContext.insert(TradeEntity(entry))
         }
@@ -303,6 +300,11 @@ public actor MarketStore {
 
     // MARK: 전체 수집 대상
 
+    /// 조회 결과에 쓰인 배당 데이터 중 가장 오래된 시각.
+    public func oldestDividendsDate() throws -> Date? {
+        try all(StockEntity.self).filter { $0.isListed && $0.listing.isScreenable }.compactMap(\.dividendsFetchedAt).min()
+    }
+
     func codesNeedingDividends(before cutoff: Date) throws -> [String] {
         try all(StockEntity.self)
             .filter { $0.isListed && $0.listing.isScreenable && ($0.dividendsFetchedAt ?? .distantPast) < cutoff }
@@ -320,11 +322,11 @@ public actor MarketStore {
 
     func all<T: PersistentModel>(_ type: T.Type) throws -> [T] { try modelContext.fetch(FetchDescriptor<T>()) }
 
-    private func stock(_ code: String) throws -> StockEntity? {
+    func stock(_ code: String) throws -> StockEntity? {
         try modelContext.fetch(FetchDescriptor<StockEntity>(predicate: #Predicate { $0.code == code })).first
     }
 
-    private func dividendEntities(_ code: String) throws -> [DividendEntity] {
+    func dividendEntities(_ code: String) throws -> [DividendEntity] {
         try modelContext.fetch(FetchDescriptor<DividendEntity>(predicate: #Predicate { $0.code == code }))
     }
 

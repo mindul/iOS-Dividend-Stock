@@ -1,0 +1,118 @@
+import DividendCore
+import Foundation
+import Testing
+@testable import DividendStore
+
+@MainActor @Suite struct AppModelTests {
+    func model(_ provider: FakeProvider = FakeProvider(stocks: [ktng], payers: [])) async throws -> AppModel {
+        let store = try makeStore()
+        try await store.apply(listings: [ktng, listing("000001", price: 5000)], at: now)
+        try await store.apply(dividends: ktngDividends, for: "033780", fetchedAt: now)
+        let defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let secrets = MemorySecrets(), vault = CredentialVault(store: secrets), transport = ReplyTransport()
+        return AppModel(
+            store: store, refresher: RefreshService(store: store, directory: provider, quotes: provider, dividends: provider, now: { now }),
+            sync: ScreenerSync(store: store, directory: provider, quotes: provider, dividends: provider, now: { now }),
+            vault: vault, tokens: KISTokenProvider(vault: vault, store: secrets, transport: transport, now: { now }),
+            calendar: try .bundled(), defaults: defaults, now: { now })
+    }
+    // 보유
+    @Test func yieldOnCostAndMissingPrice() async throws {
+        let m = try await model()
+        try await m.saveTrade(trade(.buy, "20260105", 10))
+        let row = try #require(m.holdings.first)
+        #expect(row.yieldOnCost == Decimal(string: "6.6"))
+        #expect(row.price == nil && row.profit == nil)
+        try await m.store.apply(quote: Quote(code: "033780", price: 159_500, perShare: PerShare(eps: 1, bps: 1), fetchedAt: now))
+        await m.reload()
+        #expect(m.holdings.first?.profit == 595_000)
+    }
+    @Test func fullySoldStockLeavesTheList() async throws {
+        let m = try await model()
+        try await m.saveTrade(trade(.buy, "20260105", 10))
+        try await m.saveTrade(trade(.sell, "20260301", 10))
+        #expect(m.holdings.isEmpty)
+        #expect(m.soldOut.map(\.code) == ["033780"])
+    }
+    // 배당
+    @Test func dashboardMonthsAndSchedule() async throws {
+        let m = try await model()
+        try await m.saveTrade(trade(.buy, "20260105", 10))
+        let d = try #require(m.dashboard)
+        #expect(d.months.count == 13)
+        #expect(d.months.first.map { [$0.year, $0.month] } == [2026, 12])
+        #expect(d.months.last.map { [$0.year, $0.month] } == [2027, 12])
+        #expect(d.months.filter { $0.confirmed + $0.estimated > 0 }.map(\.month) == [4, 9])
+        let first = try #require(d.schedule.first)
+        #expect(first.kind == .lastBuy && first.date == day("20261228") && !first.isAmountKnown)
+        #expect(d.schedule.map(\.date) == d.schedule.map(\.date).sorted())
+        #expect(!d.schedule.contains { $0.date < today })
+    }
+    @Test func watchedStockShowsLastBuyOnly() async throws {
+        let m = try await model()
+        try await m.toggleWatch(code: "033780")
+        #expect(m.dashboard?.schedule.map(\.kind) == [.lastBuy])
+        #expect(m.dashboard?.summary.payments.isEmpty == true)
+    }
+    @Test func taxRateChangesForecast() async throws {
+        let m = try await model()
+        try await m.saveTrade(trade(.buy, "20260105", 10))
+        #expect(m.dashboard?.summary.estimatedNet == 55836)
+        m.taxPercent = 0
+        await m.reload()
+        #expect(m.dashboard?.summary.estimatedNet == 66000)
+    }
+    // 관심
+    @Test func watchOrderFollowsCriteria() async throws {
+        let m = try await model()
+        try await m.toggleWatch(code: "000001")
+        try await m.toggleWatch(code: "033780")
+        #expect(m.watch.map(\.id) == ["000001", "033780"])
+        try await m.store.saveCriteria(ScreenCriteria(limits: [.dividendYield: 4, .marketCap: 1000]))
+        try await m.store.apply(quote: Quote(code: "033780", price: 159_500, perShare: PerShare(eps: 1, bps: 1), fetchedAt: now))
+        await m.reload()
+        #expect(m.watch.map(\.id) == ["033780", "000001"])
+        #expect(m.watch.first?.result.passCount == 2)
+    }
+    @Test func togglingTwiceRemovesWithoutDuplicates() async throws {
+        let m = try await model()
+        try await m.toggleWatch(code: "033780")
+        #expect(m.watchCodes == ["033780"])
+        try await m.toggleWatch(code: "033780")
+        #expect(m.watch.isEmpty)
+    }
+    @Test func targetPriceReached() async throws {
+        let m = try await model()
+        try await m.saveWatch(WatchEntry(code: "033780", memo: "", targetPrice: 160_000, createdAt: now))
+        #expect(m.watch.first?.reachedTarget == false) // 현재가를 아직 모름
+        try await m.store.apply(quote: Quote(code: "033780", price: 159_500, perShare: PerShare(eps: 1, bps: 1), fetchedAt: now))
+        await m.reload()
+        #expect(m.watch.first?.reachedTarget == true)
+    }
+    // 키
+    @Test func wrongKeyKeepsThePreviousOne() async throws {
+        let m = try await model()
+        try await m.saveCredentials(appKey: "good", appSecret: "s")
+        #expect(m.hasCredentials)
+        await #expect(throws: KISError.invalidCredentials) { try await m.saveCredentials(appKey: "bad", appSecret: "s") }
+        #expect(m.hasCredentials)
+        #expect(try m.vault.load()?.appKey == "good")
+    }
+}
+
+final class MemorySecrets: SecretStore, @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [String: String] = [:]
+    func read(_ key: String) throws -> String? { lock.withLock { values[key] } }
+    func write(_ value: String, for key: String) throws { lock.withLock { values[key] = value } }
+    func delete(_ key: String) throws { lock.withLock { values[key] = nil } }
+}
+
+/// 키가 "bad"면 거부하고 아니면 토큰을 준다.
+struct ReplyTransport: HTTPTransport {
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let isBad = String(decoding: request.httpBody ?? Data(), as: UTF8.self).contains("bad")
+        let body = isBad ? #"{"error_code":"EGW00103"}"# : #"{"access_token":"T","access_token_token_expired":"2026-12-27 09:00:00"}"#
+        return (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: isBad ? 403 : 200, httpVersion: nil, headerFields: nil)!)
+    }
+}

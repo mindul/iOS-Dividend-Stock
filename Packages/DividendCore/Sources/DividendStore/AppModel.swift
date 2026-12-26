@@ -1,0 +1,172 @@
+import DividendCore
+import Foundation
+import Observation
+
+public struct WatchRow: Identifiable, Sendable {
+    public var id: String { entry.code }
+    public let entry: WatchEntry
+    public let row: ScreenRow
+    public let result: ScreenResult
+    public let isListed: Bool
+    public let hasQuote: Bool
+
+    public var reachedTarget: Bool {
+        guard hasQuote, isListed, let target = entry.targetPrice else { return false }
+        return row.price <= target
+    }
+}
+
+/// 배당·보유·관심 화면이 함께 쓰는 상태.
+@MainActor @Observable
+public final class AppModel {
+    public private(set) var holdings: [HoldingRow] = []
+    public private(set) var soldOut: [StockListing] = []
+    public private(set) var dashboard: DividendDashboard?
+    public private(set) var watch: [WatchRow] = []
+    public private(set) var criteria = ScreenCriteria()
+    public private(set) var isRefreshing = false
+    public private(set) var isLoaded = false
+    public private(set) var failedCodes: Set<String> = []
+    public private(set) var hasCredentials = false
+    public var message: String?
+
+    /// 배당소득세율(%).
+    public var taxPercent: Decimal { didSet { defaults.set("\(taxPercent)", forKey: "taxPercent") } }
+    public var notificationsEnabled: Bool { didSet { defaults.set(notificationsEnabled, forKey: "notificationsEnabled") } }
+
+    @ObservationIgnored public let store: MarketStore
+    @ObservationIgnored public let sync: ScreenerSync
+    @ObservationIgnored let vault: CredentialVault
+    @ObservationIgnored private let refresher: RefreshService
+    @ObservationIgnored private let tokens: KISTokenProvider
+    @ObservationIgnored private let calendar: TradingCalendar
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let now: @Sendable () -> Date
+
+    public init(
+        store: MarketStore, refresher: RefreshService, sync: ScreenerSync, vault: CredentialVault, tokens: KISTokenProvider,
+        calendar: TradingCalendar, defaults: UserDefaults = .standard, now: @escaping @Sendable () -> Date = { Date() }
+    ) {
+        self.store = store
+        self.refresher = refresher
+        self.sync = sync
+        self.vault = vault
+        self.tokens = tokens
+        self.calendar = calendar
+        self.defaults = defaults
+        self.now = now
+        taxPercent = defaults.string(forKey: "taxPercent").flatMap { Decimal(string: $0) } ?? Decimal(string: "15.4")!
+        notificationsEnabled = defaults.bool(forKey: "notificationsEnabled")
+        hasCredentials = (try? vault.load()) != nil
+    }
+
+    public var watchCodes: Set<String> { Set(watch.map(\.id)) }
+    public var today: DayDate { .today(now: now()) }
+    public var taxRate: Decimal { taxPercent / 100 }
+
+    public var plannedNotifications: [PlannedNotification] {
+        notificationsEnabled ? NotificationPlanner.plan(dashboard?.notificationEvents ?? [], now: now()) : []
+    }
+
+    /// 저장된 데이터로 화면을 다시 계산한다.
+    public func reload() async {
+        do {
+            let today = today
+            holdings = try await store.holdingRows(asOf: today)
+            soldOut = try await store.soldOutListings()
+            dashboard = try await store.dashboard(asOf: today, taxRate: taxRate, calendar: calendar)
+            criteria = try await store.criteria()
+            let entries = Dictionary(uniqueKeysWithValues: try await store.watchEntries().map { ($0.code, $0) })
+            var rows: [WatchRow] = []
+            for row in try await store.watchRows(asOf: today) {
+                guard let entry = entries[row.id] else { continue }
+                rows.append(WatchRow(
+                    entry: entry, row: row, result: criteria.evaluate(row.metrics),
+                    isListed: try await store.isListed(code: row.id), hasQuote: try await store.quote(code: row.id) != nil))
+            }
+            watch = rows.enumerated()
+                .sorted { ($1.element.result.passCount, $0.offset) < ($0.element.result.passCount, $1.offset) }
+                .map(\.element)
+        } catch {
+            message = ErrorText.describe(error)
+        }
+        isLoaded = true
+    }
+
+    /// 저장된 값을 먼저 보여준 뒤 보유·관심종목을 갱신한다.
+    public func refresh(force: Bool) async {
+        guard !isRefreshing else { return }
+        isRefreshing = true
+        defer { isRefreshing = false }
+        await reload()
+        let report = await refresher.refresh(force: force)
+        failedCodes = report.failedCodes
+        message = report.message
+        await reload()
+    }
+
+    public func prepareSearch() async throws { try await refresher.refreshListings() }
+
+    // MARK: 기록
+
+    public func saveTrade(_ entry: TradeEntry) async throws {
+        try await store.saveTrade(entry)
+        await reload()
+    }
+
+    public func deleteTrade(id: UUID) async throws {
+        try await store.deleteTrade(id: id)
+        await reload()
+    }
+
+    public func saveWatch(_ entry: WatchEntry) async throws {
+        try await store.saveWatch(entry)
+        await reload()
+    }
+
+    public func toggleWatch(code: String) async throws {
+        if try await store.watchEntries().contains(where: { $0.code == code }) {
+            try await store.deleteWatch(code: code)
+        } else {
+            try await store.saveWatch(WatchEntry(code: code, createdAt: now()))
+        }
+        await reload()
+    }
+
+    public func setOverride(_ record: DividendRecord, amount: Decimal?, payDate: DayDate?) async throws {
+        try await store.setOverride(code: record.code, recordDate: record.recordDate, kind: record.kind, amount: amount, payDate: payDate)
+        await reload()
+    }
+
+    public func exportBackup() async throws -> Data { try await store.exportBackup(taxRate: taxRate).encoded() }
+
+    public func importBackup(_ data: Data) async throws {
+        let backup = try BackupFile.decode(data)
+        try await store.importBackup(backup)
+        taxPercent = backup.taxRate * 100
+        await reload()
+    }
+
+    // MARK: API 키
+
+    /// 토큰을 실제로 발급해 보고, 실패하면 이전 키로 되돌린다.
+    public func saveCredentials(appKey: String, appSecret: String) async throws {
+        guard let credentials = KISCredentials(appKey: appKey, appSecret: appSecret) else { throw KISError.missingCredentials }
+        let previous = try vault.load()
+        try vault.save(credentials)
+        do {
+            _ = try await tokens.token()
+            hasCredentials = true
+            message = nil
+        } catch {
+            if let previous { try vault.save(previous) } else { try vault.clear() }
+            hasCredentials = previous != nil
+            throw error
+        }
+    }
+
+    public func clearCredentials() throws {
+        try vault.clear()
+        hasCredentials = false
+    }
+}

@@ -1,0 +1,48 @@
+import Foundation
+
+public struct NotificationEvent: Sendable {
+    public enum Kind: String, Sendable { case lastBuy, payment }
+    public let code, name: String
+    public let kind: Kind
+    public let date: DayDate
+    public let net: Decimal?
+
+    public init(code: String, name: String, kind: Kind, date: DayDate, net: Decimal?) {
+        self.code = code
+        self.name = name
+        self.kind = kind
+        self.date = date
+        self.net = net
+    }
+}
+
+public struct PlannedNotification: Equatable, Sendable {
+    public let id: String
+    public let fireDate: Date
+    public let title: String
+    public let body: String
+}
+
+public enum NotificationPlanner {
+    /// iOS가 예약해 주는 개수(64개)에 맞춰 가까운 순으로 고른다.
+    public static func plan(_ events: [NotificationEvent], now: Date, limit: Int = 64) -> [PlannedNotification] {
+        let all = events.flatMap { event in
+            let id = "\(event.code)-\(event.kind.rawValue)-\(event.date.compact)"
+            let onDay = event.date.date(hour: 9)
+            switch event.kind {
+            case .lastBuy:
+                return [
+                    PlannedNotification(
+                        id: id + "-3", fireDate: event.date.adding(days: -3).date(hour: 9), title: "\(event.name) 배당 마지막 매수일 3일 전",
+                        body: "\(Formatting.shortDay(event.date))까지 사야 이번 배당을 받습니다."),
+                    PlannedNotification(
+                        id: id, fireDate: onDay, title: "\(event.name) 배당 마지막 매수일", body: "오늘까지 사야 이번 배당을 받습니다."),
+                ]
+            case .payment:
+                let amount = event.net.map { "세후 약 \(Formatting.won($0))이" } ?? "배당금이"
+                return [PlannedNotification(id: id, fireDate: onDay, title: "\(event.name) 배당금 지급일", body: "오늘 \(amount) 들어올 예정입니다.")]
+            }
+        }
+        return Array(all.filter { $0.fireDate > now }.sorted { ($0.fireDate, $0.id) < ($1.fireDate, $1.id) }.prefix(limit))
+    }
+}
