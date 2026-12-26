@@ -1,0 +1,342 @@
+import DividendCore
+import Foundation
+import SwiftData
+
+public struct ScreenRow: Identifiable, Sendable {
+    public var id: String { listing.code }
+    public let listing: StockListing
+    public let price: Decimal
+    /// ROE 실적 기준년월. 우선주는 보통주의 값이다.
+    public let roeFiscalMonth: String?
+    public let metrics: StockMetrics
+}
+
+public struct ScreenOutput: Sendable {
+    public let matches: [ScreenRow]
+    /// 미충족은 아니지만 값이 없어 판정하지 못한 종목.
+    public let unavailable: [ScreenRow]
+}
+
+@ModelActor
+public actor MarketStore {
+    public static func makeContainer(inMemory: Bool = false) throws -> ModelContainer {
+        let schema = Schema([
+            StockEntity.self, DividendEntity.self, QuoteEntity.self, TradeEntity.self,
+            WatchItemEntity.self, CriteriaEntity.self, SyncStateEntity.self,
+        ])
+        return try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory))
+    }
+
+    // MARK: 종목
+
+    public func apply(listings: [StockListing], at date: Date) throws {
+        var existing = Dictionary(uniqueKeysWithValues: try all(StockEntity.self).map { ($0.code, $0) })
+        for listing in listings {
+            if let entity = existing.removeValue(forKey: listing.code) {
+                entity.update(listing)
+            } else {
+                modelContext.insert(StockEntity(listing))
+            }
+        }
+        for missing in existing.values { missing.isListed = false }
+        try setSyncDate(date, for: "listings")
+        try modelContext.save()
+    }
+
+    public func listingsDate() throws -> Date? { try syncState("listings")?.date }
+
+    public func listing(code: String) throws -> StockListing? { try stock(code)?.listing }
+
+    public func isListed(code: String) throws -> Bool { try stock(code)?.isListed ?? false }
+
+    /// 이름이 검색어로 시작하는 종목을 먼저 보여준다.
+    public func search(_ text: String) throws -> [StockListing] {
+        let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return [] }
+        return try modelContext.fetch(FetchDescriptor<StockEntity>(predicate: #Predicate { $0.isListed }))
+            .filter { $0.name.localizedCaseInsensitiveContains(query) || $0.code.localizedCaseInsensitiveContains(query) }
+            .sorted { lhs, rhs in
+                let left = lhs.name.lowercased().hasPrefix(query.lowercased()), right = rhs.name.lowercased().hasPrefix(query.lowercased())
+                return left == right ? lhs.name < rhs.name : left
+            }
+            .prefix(50)
+            .map(\.listing)
+    }
+
+    // MARK: 배당
+
+    public func apply(dividends: [DividendRecord], for code: String, fetchedAt: Date) throws {
+        try replaceDividends(dividends, for: code, fetchedAt: fetchedAt)
+        try modelContext.save()
+    }
+
+    func apply(dividendBatch: [String: [DividendRecord]], fetchedAt: Date) throws {
+        for (code, records) in dividendBatch { try replaceDividends(records, for: code, fetchedAt: fetchedAt) }
+        try modelContext.save()
+    }
+
+    private func replaceDividends(_ records: [DividendRecord], for code: String, fetchedAt: Date) throws {
+        var existing = Dictionary(uniqueKeysWithValues: try dividendEntities(code).map { ($0.key, $0) })
+        // 같은 기준일과 종류가 겹치면 금액이 있는 행을 남긴다.
+        let unique = Dictionary(records.map { (DividendEntity.key(code, $0.recordDate, $0.kind), $0) }) { $0.amount >= $1.amount ? $0 : $1 }
+        for (key, record) in unique {
+            let entity: DividendEntity
+            if let found = existing.removeValue(forKey: key) {
+                entity = found
+            } else {
+                entity = DividendEntity(code: code, recordDate: record.recordDate, kind: record.kind)
+                modelContext.insert(entity)
+            }
+            entity.apiAmount = record.amount
+            entity.apiPayDate = record.payDate?.compact
+        }
+        for stale in existing.values {
+            if stale.overrideAmount == nil {
+                modelContext.delete(stale)
+            } else {
+                stale.apiAmount = nil
+                stale.apiPayDate = nil
+            }
+        }
+        try stock(code)?.dividendsFetchedAt = fetchedAt
+    }
+
+    /// `amount`가 nil이면 수정값을 지우고 API 값으로 돌아간다.
+    public func setOverride(code: String, recordDate: DayDate, kind: DividendKind, amount: Decimal?, payDate: DayDate?) throws {
+        let key = DividendEntity.key(code, recordDate, kind)
+        let found = try modelContext.fetch(FetchDescriptor<DividendEntity>(predicate: #Predicate { $0.key == key })).first
+        if let amount {
+            let entity = found ?? DividendEntity(code: code, recordDate: recordDate, kind: kind)
+            if found == nil { modelContext.insert(entity) }
+            entity.overrideAmount = amount
+            entity.overridePayDate = payDate?.compact
+        } else if let found {
+            found.overrideAmount = nil
+            found.overridePayDate = nil
+            if found.apiAmount == nil { modelContext.delete(found) }
+        }
+        try modelContext.save()
+    }
+
+    public func dividendRecords(code: String) throws -> [DividendRecord] {
+        try dividendEntities(code).compactMap(\.record).sorted { $0.recordDate > $1.recordDate }
+    }
+
+    public func overriddenDates(code: String) throws -> Set<DayDate> {
+        Set(try dividendEntities(code).filter { $0.overrideAmount != nil }.compactMap { DayDate(parsing: $0.recordDate) })
+    }
+
+    func dividendsDate(code: String) throws -> Date? { try stock(code)?.dividendsFetchedAt }
+
+    // MARK: 시세
+
+    public func apply(quote: Quote) throws {
+        let code = quote.code
+        if let entity = try modelContext.fetch(FetchDescriptor<QuoteEntity>(predicate: #Predicate { $0.code == code })).first {
+            entity.price = quote.price
+            entity.eps = quote.perShare.eps
+            entity.bps = quote.perShare.bps
+            entity.fetchedAt = quote.fetchedAt
+        } else {
+            modelContext.insert(QuoteEntity(quote))
+        }
+        try modelContext.save()
+    }
+
+    public func quote(code: String) throws -> Quote? {
+        try modelContext.fetch(FetchDescriptor<QuoteEntity>(predicate: #Predicate { $0.code == code })).first.map {
+            Quote(code: $0.code, price: $0.price, perShare: PerShare(eps: $0.eps, bps: $0.bps), fetchedAt: $0.fetchedAt)
+        }
+    }
+
+    public func apply(perShare: PerShare, for code: String, fetchedAt: Date) throws {
+        try apply(perShareBatch: [code: perShare], fetchedAt: fetchedAt)
+    }
+
+    func apply(perShareBatch: [String: PerShare], fetchedAt: Date) throws {
+        for (code, value) in perShareBatch {
+            guard let entity = try stock(code) else { continue }
+            entity.eps = value.eps
+            entity.bps = value.bps
+            entity.perShareFetchedAt = fetchedAt
+        }
+        try modelContext.save()
+    }
+
+    // MARK: 거래
+
+    /// 같은 id가 있으면 고친다. 보유 수량이 음수가 되는 변경은 거부한다.
+    public func saveTrade(_ entry: TradeEntry) throws {
+        let others = try trades(code: entry.code).filter { $0.id != entry.id }
+        _ = try PositionCalculator.position(others + [entry])
+        let id = entry.id
+        if let old = try modelContext.fetch(FetchDescriptor<TradeEntity>(predicate: #Predicate { $0.id == id })).first {
+            old.side = entry.side.rawValue
+            old.date = entry.date.compact
+            old.quantity = entry.quantity
+            old.price = entry.price
+            old.memo = entry.memo
+        } else {
+            modelContext.insert(TradeEntity(entry))
+        }
+        try modelContext.save()
+    }
+
+    public func deleteTrade(id: UUID) throws {
+        guard let entity = try modelContext.fetch(FetchDescriptor<TradeEntity>(predicate: #Predicate { $0.id == id })).first else { return }
+        _ = try PositionCalculator.position(try trades(code: entity.code).filter { $0.id != id })
+        modelContext.delete(entity)
+        try modelContext.save()
+    }
+
+    public func trades(code: String?) throws -> [TradeEntry] {
+        let entities = if let code {
+            try modelContext.fetch(FetchDescriptor<TradeEntity>(predicate: #Predicate { $0.code == code }))
+        } else {
+            try all(TradeEntity.self)
+        }
+        return entities.compactMap(\.entry).sorted { ($0.date, $0.id.uuidString) < ($1.date, $1.id.uuidString) }
+    }
+
+    // MARK: 관심종목과 조건
+
+    public func saveWatch(_ entry: WatchEntry) throws {
+        if let old = try watchItem(entry.code) {
+            old.memo = entry.memo
+            old.targetPrice = entry.targetPrice
+        } else {
+            modelContext.insert(WatchItemEntity(entry))
+        }
+        try modelContext.save()
+    }
+
+    public func deleteWatch(code: String) throws {
+        if let old = try watchItem(code) { modelContext.delete(old) }
+        try modelContext.save()
+    }
+
+    public func watchEntries() throws -> [WatchEntry] { try all(WatchItemEntity.self).map(\.entry).sorted { $0.createdAt < $1.createdAt } }
+
+    public func criteria() throws -> ScreenCriteria {
+        ScreenCriteria(limits: Dictionary(uniqueKeysWithValues: try all(CriteriaEntity.self).compactMap { entity in
+            CriterionKind(rawValue: entity.kind).map { ($0, entity.limit) }
+        }))
+    }
+
+    public func saveCriteria(_ criteria: ScreenCriteria) throws {
+        try replaceCriteria(criteria)
+        try modelContext.save()
+    }
+
+    func replaceCriteria(_ criteria: ScreenCriteria) throws {
+        var existing = Dictionary(uniqueKeysWithValues: try all(CriteriaEntity.self).map { ($0.kind, $0) })
+        for (kind, limit) in criteria.limits {
+            if let old = existing.removeValue(forKey: kind.rawValue) {
+                old.limit = limit
+            } else {
+                modelContext.insert(CriteriaEntity(kind: kind, limit: limit))
+            }
+        }
+        for removed in existing.values { modelContext.delete(removed) }
+    }
+
+    public func trackedCodes() throws -> Set<String> {
+        Set(try all(TradeEntity.self).map(\.code) + all(WatchItemEntity.self).map(\.code))
+    }
+
+    // MARK: 조회
+
+    /// 관심종목의 지표. 현재가를 쓰고, 상장폐지된 종목도 남긴다.
+    public func watchRows(asOf: DayDate) throws -> [ScreenRow] {
+        try watchEntries().map { entry in
+            let entity = try stock(entry.code)
+            let listing = entity?.listing ?? StockListing(
+                code: entry.code, name: entry.code, market: .kospi, group: "", isPreferred: false, isSuspended: false,
+                commonCode: nil, basePrice: 0, roe: nil, fiscalMonth: nil, marketCap: 0)
+            let isListed = entity?.isListed ?? false
+            let base = try listing.commonCode.map(stock) ?? entity
+            let baseCode = listing.commonCode ?? listing.code
+            let perShare = try quote(code: baseCode)?.perShare ?? Self.perShare(base)
+            let price = isListed ? try quote(code: entry.code)?.price ?? listing.basePrice : 0
+            return row(listing, base: base, price: price, perShare: perShare, dividends: try dividendRecords(code: entry.code), asOf: asOf)
+        }
+    }
+
+    /// 전체 시장에서 최근 1년 안에 배당한 종목을 조건으로 거른다.
+    public func screen(_ criteria: ScreenCriteria, asOf: DayDate) throws -> ScreenOutput {
+        let stocks = Dictionary(uniqueKeysWithValues: try all(StockEntity.self).map { ($0.code, $0) })
+        var matches: [ScreenRow] = [], unavailable: [ScreenRow] = []
+        for (code, records) in try recentPayers(asOf: asOf, stocks: stocks) {
+            guard let entity = stocks[code] else { continue }
+            let base = entity.commonCode.map { stocks[$0] } ?? entity
+            let row = row(entity.listing, base: base, price: entity.basePrice, perShare: Self.perShare(base), dividends: records, asOf: asOf)
+            switch criteria.evaluate(row.metrics).overall {
+            case .pass: matches.append(row)
+            case .unavailable: unavailable.append(row)
+            case .fail: break
+            }
+        }
+        return ScreenOutput(matches: matches, unavailable: unavailable)
+    }
+
+    private func row(
+        _ listing: StockListing, base: StockEntity?, price: Decimal, perShare: PerShare?, dividends: [DividendRecord], asOf: DayDate
+    ) -> ScreenRow {
+        ScreenRow(
+            listing: listing, price: price, roeFiscalMonth: base?.fiscalMonth,
+            metrics: MetricsBuilder.make(
+                price: price, roe: base?.roe, perShare: perShare, marketCap: listing.marketCap,
+                trailing: DividendAnalyzer.trailing(dividends, asOf: asOf), usesCommonStock: listing.commonCode != nil))
+    }
+
+    private static func perShare(_ entity: StockEntity?) -> PerShare? {
+        guard let eps = entity?.eps, let bps = entity?.bps else { return nil }
+        return PerShare(eps: eps, bps: bps)
+    }
+
+    private func recentPayers(asOf: DayDate, stocks: [String: StockEntity]) throws -> [String: [DividendRecord]] {
+        Dictionary(grouping: try all(DividendEntity.self).compactMap(\.record), by: \.code).filter { code, records in
+            guard let stock = stocks[code], stock.isListed, stock.listing.isScreenable else { return false }
+            return DividendAnalyzer.trailing(records, asOf: asOf).reported > 0
+        }
+    }
+
+    // MARK: 전체 수집 대상
+
+    func codesNeedingDividends(before cutoff: Date) throws -> [String] {
+        try all(StockEntity.self)
+            .filter { $0.isListed && $0.listing.isScreenable && ($0.dividendsFetchedAt ?? .distantPast) < cutoff }
+            .map(\.code).sorted()
+    }
+
+    /// 배당한 종목의 실적 조회 대상. 우선주는 보통주로 바꾸고 중복을 없앤다.
+    func codesNeedingPerShare(before cutoff: Date, asOf: DayDate) throws -> [String] {
+        let stocks = Dictionary(uniqueKeysWithValues: try all(StockEntity.self).map { ($0.code, $0) })
+        let codes = Set(try recentPayers(asOf: asOf, stocks: stocks).keys.map { stocks[$0]?.commonCode ?? $0 })
+        return codes.filter { code in stocks[code].map { ($0.perShareFetchedAt ?? .distantPast) < cutoff } ?? false }.sorted()
+    }
+
+    // MARK: 도우미
+
+    func all<T: PersistentModel>(_ type: T.Type) throws -> [T] { try modelContext.fetch(FetchDescriptor<T>()) }
+
+    private func stock(_ code: String) throws -> StockEntity? {
+        try modelContext.fetch(FetchDescriptor<StockEntity>(predicate: #Predicate { $0.code == code })).first
+    }
+
+    private func dividendEntities(_ code: String) throws -> [DividendEntity] {
+        try modelContext.fetch(FetchDescriptor<DividendEntity>(predicate: #Predicate { $0.code == code }))
+    }
+
+    private func watchItem(_ code: String) throws -> WatchItemEntity? {
+        try modelContext.fetch(FetchDescriptor<WatchItemEntity>(predicate: #Predicate { $0.code == code })).first
+    }
+
+    private func syncState(_ key: String) throws -> SyncStateEntity? {
+        try modelContext.fetch(FetchDescriptor<SyncStateEntity>(predicate: #Predicate { $0.key == key })).first
+    }
+
+    private func setSyncDate(_ date: Date, for key: String) throws {
+        if let state = try syncState(key) { state.date = date } else { modelContext.insert(SyncStateEntity(key: key, date: date)) }
+    }
+}
