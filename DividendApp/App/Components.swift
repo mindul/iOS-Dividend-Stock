@@ -3,6 +3,9 @@ import DividendStore
 import SwiftUI
 
 extension Color {
+    /// 흰 글씨를 올리는 버튼 배경. 다크 모드의 강조색은 너무 밝아 따로 둔다.
+    static let buttonFill = Color(red: 0.09, green: 0.44, blue: 0.31)
+
     /// 국내 관례에 따라 오름은 빨강, 내림은 파랑.
     static func change(_ value: Decimal) -> Color { value > 0 ? .red : value < 0 ? .blue : .secondary }
 }
@@ -95,7 +98,7 @@ struct WatchStar: View {
 
 extension View {
     func errorAlert(_ message: Binding<String?>) -> some View {
-        alert("저장하지 못했습니다", isPresented: Binding(get: { message.wrappedValue != nil }, set: { if !$0 { message.wrappedValue = nil } })) {
+        alert("변경하지 못했습니다", isPresented: Binding(get: { message.wrappedValue != nil }, set: { if !$0 { message.wrappedValue = nil } })) {
             Button("확인") {}
         } message: {
             Text(message.wrappedValue ?? "")

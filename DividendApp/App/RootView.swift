@@ -18,6 +18,9 @@ struct RootView: View {
         }
         .environment(\.selectedTab, $tab)
         .environment(\.locale, Locale(identifier: "ko_KR"))
+        #if DEBUG
+        .preferredColorScheme(UserDefaults.standard.bool(forKey: "dark") ? .dark : nil)
+        #endif
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active { Task { await app.refresh(force: false) } }
         }

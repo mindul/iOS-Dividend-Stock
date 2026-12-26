@@ -62,6 +62,17 @@ import Testing
         await m.reload()
         #expect(m.dashboard?.summary.estimatedNet == 66000)
     }
+    @Test func adjustedEstimateIsMarkedInSchedule() async throws {
+        let m = try await model()
+        let rows = [("20250930", 370, "20251119"), ("20251231", 567, "20260417"), ("20260331", 372, "20260529"),
+                    ("20260630", 374, "20260828"), ("20260930", 4601, "20261127")]
+        let records = rows.map { dividend("000001", $0.0, $0.0.hasSuffix("1231") ? .settlement : .interim, Decimal($0.1), $0.2) }
+        try await m.store.apply(dividends: records, for: "000001", fetchedAt: now)
+        try await m.saveTrade(trade(.buy, "20250105", 10, code: "000001"))
+        let adjusted = try #require(m.dashboard).schedule.filter(\.isOutlierAdjusted)
+        #expect(adjusted.map(\.date) == [day("20271127")])
+        #expect(adjusted.allSatisfy { ($0.net ?? 0) < 10_000 })
+    }
     // 관심
     @Test func watchOrderFollowsCriteria() async throws {
         let m = try await model()

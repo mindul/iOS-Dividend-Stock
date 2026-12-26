@@ -2,29 +2,29 @@ import XCTest
 
 /// 예시 데이터로 실행하므로 실제 API를 부르지 않는다.
 @MainActor
-final class FlowTests: XCTestCase {
+class DemoTestCase: XCTestCase {
     override func setUp() async throws { continueAfterFailure = false }
 
-    private func launch(_ arguments: String...) -> XCUIApplication {
+    func launch(_ arguments: String...) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-demo"] + arguments
         app.launch()
         return app
     }
 
-    private func shoot(_ app: XCUIApplication, _ name: String) {
+    func shoot(_ app: XCUIApplication, _ name: String) {
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = name
         shot.lifetime = .keepAlways
         add(shot)
     }
 
-    /// 큰 글자에서는 이름이 입력칸 위에 놓이므로 아래쪽을 누른다.
-    private func tapInput(_ field: XCUIElement) {
-        field.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).tap()
+    /// 큰 글자에서는 이름이 입력칸 위에 놓이므로 아래쪽을, 커서가 숫자 끝에 놓이도록 오른쪽을 누른다.
+    func tapInput(_ field: XCUIElement) {
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.8)).tap()
     }
 
-    private func buy(_ app: XCUIApplication, _ name: String, quantity: String, price: String) {
+    func buy(_ app: XCUIApplication, _ name: String, quantity: String, price: String) {
         app.navigationBars.buttons["종목 추가"].tap()
         let search = app.searchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 5))
@@ -43,7 +43,9 @@ final class FlowTests: XCTestCase {
         app.textFields["단가"].typeText(price)
         app.buttons["저장"].tap()
     }
+}
 
+final class FlowTests: DemoTestCase {
     func testBuyingAStockFillsHoldingsAndDividends() {
         let app = launch("-tab", "holdings")
         XCTAssertTrue(app.staticTexts["아직 보유 종목이 없습니다"].waitForExistence(timeout: 10))
@@ -60,20 +62,6 @@ final class FlowTests: XCTestCase {
         shoot(app, "4-dividend")
         app.swipeUp()
         shoot(app, "4b-dividend-schedule")
-    }
-
-    /// 가장 큰 글자와 다크 모드에서도 내용이 사라지지 않아야 한다.
-    func testLargestTextInDarkMode() {
-        XCUIDevice.shared.appearance = .dark
-        defer { XCUIDevice.shared.appearance = .light }
-        let app = launch("-tab", "holdings", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL")
-        buy(app, "KT&G", quantity: "10", price: "100000")
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS '595,000원'")).firstMatch.waitForExistence(timeout: 10))
-        shoot(app, "11-large-holdings")
-        for (tab, name) in [("배당", "12-large-dividend"), ("추천", "13-large-recommend"), ("설정", "14-large-settings")] {
-            app.tabBars.buttons[tab].tap()
-            shoot(app, name)
-        }
     }
 
     func testScreeningThenWatching() {
@@ -112,5 +100,66 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(app.textFields["App Key"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["연결"].isEnabled)
         shoot(app, "10-settings")
+    }
+}
+
+final class StateTests: DemoTestCase {
+    /// 가장 큰 글자와 다크 모드에서도 내용이 사라지지 않아야 한다.
+    func testLargestTextInDarkMode() {
+        let app = launch("-tab", "holdings", "-dark", "YES", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL")
+        buy(app, "KT&G", quantity: "10", price: "100000")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS '595,000원'")).firstMatch.waitForExistence(timeout: 10))
+        shoot(app, "11-large-holdings")
+        for (tab, name) in [("배당", "12-large-dividend"), ("추천", "13-large-recommend"), ("설정", "14-large-settings")] {
+            app.tabBars.buttons[tab].tap()
+            shoot(app, name)
+        }
+    }
+
+    func testDeletingACoveredBuyIsExplained() {
+        let app = launch("-tab", "holdings", "-dark", "YES")
+        buy(app, "KT&G", quantity: "10", price: "100000")
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS '595,000원'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        // 매도 5주를 추가한다.
+        app.buttons["거래 추가"].tap()
+        XCTAssertTrue(app.buttons["매도"].waitForExistence(timeout: 5))
+        app.buttons["매도"].tap()
+        tapInput(app.textFields["수량"])
+        app.textFields["수량"].typeText("5")
+        app.buttons["완료"].tap()
+        tapInput(app.textFields["단가"])
+        app.textFields["단가"].typeText("150000")
+        app.buttons["저장"].tap()
+        let buyRow = app.buttons.matching(NSPredicate(format: "label CONTAINS '10주 × 100,000원'")).firstMatch
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS '5주 × 150,000원'")).firstMatch.waitForExistence(timeout: 5))
+        buyRow.swipeLeft()
+        app.buttons["삭제"].tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5))
+        shoot(app, "15-blocked-delete")
+        app.alerts.buttons["확인"].tap()
+        XCTAssertTrue(buyRow.waitForExistence(timeout: 5))
+        // 매수 수량을 고친다.
+        buyRow.tap()
+        XCTAssertEqual(app.textFields["수량"].value as? String, "10")
+        tapInput(app.textFields["수량"])
+        app.textFields["수량"].typeText("1")
+        // 커서가 숫자 앞에 놓일 수도 있어 입력된 값을 읽어 비교한다.
+        let edited = app.textFields["수량"].value as? String ?? ""
+        XCTAssertEqual(edited.count, 3)
+        app.buttons["저장"].tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "\(edited)주 × 100,000원")).firstMatch.waitForExistence(timeout: 5))
+    }
+
+    func testDecimalROEShowsAnError() {
+        let app = launch("-tab", "recommend", "-dark", "YES")
+        let roe = app.textFields["ROE % 이상"]
+        XCTAssertTrue(roe.waitForExistence(timeout: 10))
+        roe.tap()
+        roe.typeText("10.5")
+        app.buttons["조회"].tap()
+        XCTAssertTrue(app.staticTexts["정수로 입력하세요"].waitForExistence(timeout: 5))
+        shoot(app, "16-input-error")
     }
 }

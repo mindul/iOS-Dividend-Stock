@@ -23,8 +23,10 @@ struct RecommendView: View {
                         HStack {
                             Button("초기화") { isFocused = false; run { await model.reset(); await app.reload() } }.buttonStyle(.bordered)
                             Spacer()
-                            Button("조회") { isFocused = false; run { await model.search(); await app.reload() } }.buttonStyle(.borderedProminent)
+                            if model.isSearching { ProgressView().accessibilityLabel("조회 중") }
+                            Button("조회") { isFocused = false; run { await model.search(); await app.reload() } }.buttonStyle(.borderedProminent).tint(.buttonFill)
                         }
+                        .disabled(model.isSearching)
                     }
                 } header: {
                     Text("조건")
@@ -69,6 +71,7 @@ struct RecommendView: View {
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
                 if let date = model.updatedAt { Text("배당 데이터 기준 \(date.formatted(date: .abbreviated, time: .omitted))") }
+                Text("가격과 비율은 직전 기준가로 계산해 현재가와 조금 다를 수 있습니다.")
                 Text("입력한 조건에 맞는 종목이며 매수 권유가 아닙니다.")
             }
         }

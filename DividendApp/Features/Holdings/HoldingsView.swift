@@ -12,7 +12,7 @@ struct HoldingsView: View {
                 StatusSection()
                 if app.holdings.isEmpty && app.isLoaded {
                     SquirrelEmptyView(title: "아직 보유 종목이 없습니다", message: "산 배당주를 추가해 보세요.") {
-                        Button("종목 추가") { isSearching = true }.buttonStyle(.borderedProminent)
+                        Button("종목 추가") { isSearching = true }.buttonStyle(.borderedProminent).tint(.buttonFill)
                     }
                     .listRowBackground(Color.clear)
                 }

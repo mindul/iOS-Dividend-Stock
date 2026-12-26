@@ -76,6 +76,7 @@ private struct ScheduleSection: View {
                         Text(detail(item))
                     }
                     .font(.subheadline).foregroundStyle(.secondary)
+                    if item.isOutlierAdjusted { Text("일시적 배당 제외").font(.caption).foregroundStyle(.secondary) }
                     if item.isApproximate { Text("휴장일 미반영").font(.caption).foregroundStyle(.secondary) }
                 }
                 .accessibilityElement(children: .combine)

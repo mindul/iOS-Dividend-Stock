@@ -67,6 +67,14 @@ import Testing
         await m.search(allowsDownload: true)
         #expect(!m.needsDownloadConsent && m.output?.matches.count == 3 && m.progress == nil)
     }
+    @Test func searchingIsVisibleWhileRunning() async throws {
+        let (m, _, _) = try await make()
+        let search = Task { await m.search() }
+        while m.output == nil, !m.isSearching { await Task.yield() }
+        #expect(m.isSearching && m.output == nil)
+        await search.value
+        #expect(!m.isSearching && m.output != nil)
+    }
     @Test func failedDownloadExplainsAndKeepsOldResults() async throws {
         let (m, store, f) = try await make()
         await f.set(failures: Dictionary(uniqueKeysWithValues: stocks.map { ($0.code, KISError.missingCredentials) }))

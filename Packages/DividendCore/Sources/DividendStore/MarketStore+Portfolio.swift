@@ -26,6 +26,8 @@ public struct ScheduleItem: Identifiable, Hashable, Sendable {
     /// 지급 항목의 세후 금액.
     public let net: Decimal?
     public let isAmountKnown, isEstimated: Bool
+    /// 일시적으로 컸던 배당을 평소 수준으로 낮춘 추정.
+    public let isOutlierAdjusted: Bool
     /// 휴장일 목록이 없는 연도라 날짜가 다를 수 있다.
     public let isApproximate: Bool
 
@@ -83,7 +85,7 @@ extension MarketStore {
                 guard let date = payment.payDate else { continue }
                 schedule.insert(ScheduleItem(
                     code: code, name: name, kind: .payment, date: date, net: payment.net,
-                    isAmountKnown: true, isEstimated: payment.isEstimated, isApproximate: false))
+                    isAmountKnown: true, isEstimated: payment.isEstimated, isOutlierAdjusted: payment.isOutlierAdjusted, isApproximate: false))
             }
             // 다 팔고 관심에도 없는 종목은 매수일을 알릴 필요가 없다.
             let isWatched = try all(WatchItemEntity.self).contains { $0.code == code }
@@ -93,7 +95,7 @@ extension MarketStore {
                 guard date >= asOf else { continue }
                 schedule.insert(ScheduleItem(
                     code: code, name: name, kind: .lastBuy, date: date, net: nil, isAmountKnown: record.amount > 0,
-                    isEstimated: false, isApproximate: calendar.isApproximate(record.recordDate)))
+                    isEstimated: false, isOutlierAdjusted: false, isApproximate: calendar.isApproximate(record.recordDate)))
             }
         }
         let summary = ForecastSummary(payments: payments)

@@ -13,7 +13,7 @@ struct WatchView: View {
                 StatusSection()
                 if app.watch.isEmpty && app.isLoaded {
                     SquirrelEmptyView(title: "관심종목이 없습니다", message: "추천 탭에서 ☆을 누르거나 직접 찾아 추가하세요.") {
-                        Button("종목 찾기") { isSearching = true }.buttonStyle(.borderedProminent)
+                        Button("종목 찾기") { isSearching = true }.buttonStyle(.borderedProminent).tint(.buttonFill)
                     }
                     .listRowBackground(Color.clear)
                 } else {
@@ -65,7 +65,7 @@ private struct WatchRowView: View {
 
     private var price: String {
         guard item.isListed, item.row.price > 0 else { return "시세 없음" }
-        return Formatting.won(item.row.price) + (item.hasQuote ? "" : " (직전 거래일)")
+        return Formatting.won(item.row.price) + (item.hasQuote ? "" : " (기준가)")
     }
 
     private func part(_ kind: CriterionKind) -> String {

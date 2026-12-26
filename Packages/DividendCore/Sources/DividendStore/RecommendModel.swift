@@ -25,6 +25,7 @@ public final class RecommendModel {
     public var sort: RecommendSort = .dividendYield
     public private(set) var output: ScreenOutput?
     public private(set) var progress: SyncProgress?
+    public private(set) var isSearching = false
     public private(set) var updatedAt: Date?
     public var message: String?
     public var needsDownloadConsent = false
@@ -50,8 +51,9 @@ public final class RecommendModel {
 
     /// 받아야 할 데이터가 있으면 먼저 동의를 구한다.
     public func search(allowsDownload: Bool = false, force: Bool = false) async {
-        guard progress == nil else { return }
-        guard let criteria = parse() else { return }
+        guard !isSearching, let criteria = parse() else { return }
+        isSearching = true
+        defer { isSearching = false }
         message = nil
         do {
             try await store.saveCriteria(criteria)
