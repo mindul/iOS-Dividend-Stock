@@ -2,6 +2,13 @@ import DividendCore
 import Foundation
 import Testing
 
+@Test(arguments: [
+    ("2026-12-26T15:05:59Z", "배당강아지-2612270005"), // 한국 시각 12월 27일 0시 5분
+    ("2027-01-02T04:09:00Z", "배당강아지-2701021309"),
+]) func backupFileName(time: String, expected: String) throws {
+    #expect(BackupFile.fileName(at: try Date(time, strategy: .iso8601)) == expected)
+}
+
 @Test(arguments: ["005930", "0001A0"]) func naverPageAddress(code: String) {
     #expect(listing(code).naverURL.absoluteString == "https://m.stock.naver.com/domestic/stock/\(code)")
 }

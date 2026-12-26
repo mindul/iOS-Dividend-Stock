@@ -77,3 +77,12 @@ public struct BackupFile: Codable, Equatable, Sendable {
         for group in Dictionary(grouping: trades, by: \.code).values { _ = try PositionCalculator.position(group) }
     }
 }
+
+extension BackupFile {
+    /// 확장자를 뺀 파일 이름. 뒤의 숫자는 한국 시각의 연월일시분이다. 예: 배당강아지-2612270005
+    public static func fileName(at date: Date) -> String {
+        let parts = DayDate.calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        let digits = [parts.year! % 100, parts.month!, parts.day!, parts.hour!, parts.minute!].map { ($0 < 10 ? "0" : "") + "\($0)" }
+        return "배당강아지-" + digits.joined()
+    }
+}

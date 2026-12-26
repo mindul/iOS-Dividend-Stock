@@ -16,6 +16,7 @@ struct BackupSection: View {
     @Environment(AppModel.self) private var app
     @Environment(RecommendModel.self) private var recommend
     @State private var document: BackupDocument?
+    @State private var fileName = ""
     @State private var isExporting = false
     @State private var isImporting = false
     @State private var pending: Data?
@@ -27,11 +28,12 @@ struct BackupSection: View {
                 Task {
                     do {
                         document = BackupDocument(data: try await app.exportBackup())
+                        fileName = BackupFile.fileName(at: Date())
                         isExporting = true
                     } catch { result = ErrorText.describe(error) }
                 }
             }
-            .fileExporter(isPresented: $isExporting, document: document, contentType: .json, defaultFilename: "배당강아지-\(app.today.compact)") {
+            .fileExporter(isPresented: $isExporting, document: document, contentType: .json, defaultFilename: fileName) {
                 if case .success = $0 { result = "백업 파일을 저장했습니다." }
             }
             Button("가져오기", systemImage: "square.and.arrow.down") { isImporting = true }

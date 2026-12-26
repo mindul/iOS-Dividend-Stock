@@ -187,6 +187,19 @@ final class FlowTests: DemoTestCase {
         XCTAssertTrue(app.buttons["종목 찾기"].waitForExistence(timeout: 5))
     }
 
+    /// 저장 창에는 파일 이름이 나오지 않는다. 이름은 단위 테스트로 확인한다.
+    func testBackupIsSaved() {
+        let app = launch("-tab", "settings")
+        let export = app.buttons["내보내기"]
+        XCTAssertTrue(app.staticTexts["배당소득세율"].waitForExistence(timeout: 10))
+        for _ in 0..<3 where !(export.exists && export.isHittable) { app.swipeUp() }
+        export.tap()
+        let save = app.buttons["저장"]
+        XCTAssertTrue(save.waitForExistence(timeout: 15))
+        save.tap()
+        XCTAssertTrue(app.staticTexts["백업 파일을 저장했습니다."].waitForExistence(timeout: 10))
+    }
+
     func testMissingKeyLeadsToSettings() {
         let app = launch("-nokey")
         XCTAssertTrue(app.buttons["설정 열기"].waitForExistence(timeout: 10))
