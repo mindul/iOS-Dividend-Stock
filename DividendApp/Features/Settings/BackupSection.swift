@@ -1,0 +1,70 @@
+import DividendCore
+import DividendStore
+import SwiftUI
+import UniformTypeIdentifiers
+
+private struct BackupDocument: FileDocument {
+    static let readableContentTypes = [UTType.json]
+    var data: Data
+
+    init(data: Data) { self.data = data }
+    init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
+}
+
+struct BackupSection: View {
+    @Environment(AppModel.self) private var app
+    @State private var document: BackupDocument?
+    @State private var isExporting = false
+    @State private var isImporting = false
+    @State private var pending: Data?
+    @State private var result: String?
+
+    var body: some View {
+        Section {
+            Button("내보내기", systemImage: "square.and.arrow.up") {
+                Task {
+                    do {
+                        document = BackupDocument(data: try await app.exportBackup())
+                        isExporting = true
+                    } catch { result = ErrorText.describe(error) }
+                }
+            }
+            .fileExporter(isPresented: $isExporting, document: document, contentType: .json, defaultFilename: "배당다람쥐-\(app.today.compact)") {
+                if case .success = $0 { result = "백업 파일을 저장했습니다." }
+            }
+            Button("가져오기", systemImage: "square.and.arrow.down") { isImporting = true }
+                .fileImporter(isPresented: $isImporting, allowedContentTypes: [.json], onCompletion: read)
+            if let result { Text(result).font(.subheadline) }
+        } header: {
+            Text("백업")
+        } footer: {
+            Text("거래, 관심종목, 조건이 저장됩니다. 앱을 지우면 기록도 사라지니 가끔 내보내 두세요. API 키는 포함하지 않습니다.")
+        }
+        .alert("현재 기록을 모두 바꿉니다", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), presenting: pending) { data in
+            Button("바꾸기", role: .destructive) {
+                Task {
+                    do {
+                        try await app.importBackup(data)
+                        result = "백업을 가져왔습니다."
+                        await app.refresh(force: false)
+                    } catch { result = ErrorText.describe(error) }
+                }
+            }
+            Button("취소", role: .cancel) {}
+        } message: { _ in
+            Text("지금 저장된 거래와 관심종목은 백업 내용으로 대체됩니다.")
+        }
+    }
+
+    private func read(_ selection: Result<URL, any Error>) {
+        guard case .success(let url) = selection else { return }
+        let hasAccess = url.startAccessingSecurityScopedResource()
+        defer { if hasAccess { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let data = try Data(contentsOf: url)
+            try BackupFile.decode(data).validate()
+            pending = data
+        } catch { result = ErrorText.describe(error) }
+    }
+}

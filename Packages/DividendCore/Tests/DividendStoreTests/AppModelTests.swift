@@ -89,6 +89,19 @@ import Testing
         await m.reload()
         #expect(m.watch.first?.reachedTarget == true)
     }
+    @Test func refreshRequestedWhileRunningIsNotLost() async throws {
+        let provider = FakeProvider(stocks: [ktng, listing("000001", price: 5000)])
+        await provider.set(quoteDelay: .milliseconds(200))
+        let m = try await model(provider)
+        try await m.toggleWatch(code: "033780")
+        let first = Task { await m.refresh(force: false) }
+        while await provider.quoteCalls.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        try await m.toggleWatch(code: "000001")
+        await m.refresh(force: false)
+        await first.value
+        #expect(m.watch.allSatisfy(\.hasQuote) && m.watch.count == 2)
+        #expect(await provider.quoteCalls.sorted() == ["000001", "033780"])
+    }
     // 키
     @Test func wrongKeyKeepsThePreviousOne() async throws {
         let m = try await model()

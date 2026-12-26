@@ -1,0 +1,155 @@
+import DividendCore
+import DividendStore
+import SwiftUI
+
+struct RecommendView: View {
+    @Environment(RecommendModel.self) private var model
+    @Environment(AppModel.self) private var app
+    @State private var search: Task<Void, Never>?
+    @FocusState private var isFocused: Bool
+
+    var body: some View {
+        @Bindable var model = model
+        NavigationStack {
+            List {
+                if !app.hasCredentials { StatusSection() }
+                Section {
+                    ForEach(CriterionKind.allCases, id: \.self) { kind in
+                        CriterionField(kind: kind, text: text(kind), error: model.errors[kind], focus: $isFocused)
+                    }
+                    if let progress = model.progress {
+                        SyncProgressView(progress: progress) { search?.cancel() }
+                    } else {
+                        HStack {
+                            Button("초기화") { isFocused = false; run { await model.reset(); await app.reload() } }.buttonStyle(.bordered)
+                            Spacer()
+                            Button("조회") { isFocused = false; run { await model.search(); await app.reload() } }.buttonStyle(.borderedProminent)
+                        }
+                    }
+                } header: {
+                    Text("조건")
+                } footer: {
+                    Text("비워 두면 상관없음입니다. 관심종목도 같은 조건으로 판정합니다.")
+                }
+                if let message = model.message { Section { Label(message, systemImage: "info.circle").font(.subheadline) } }
+                if let output = model.output { results(output) }
+            }
+            .navigationTitle("추천배당주")
+            .scrollDismissesKeyboard(.interactively)
+            .keyboardDoneButton($isFocused)
+            .task { if model.output == nil { await model.load() } }
+            .onChange(of: model.progress != nil) { _, isSyncing in UIApplication.shared.isIdleTimerDisabled = isSyncing }
+            .alert("전 종목 데이터를 받습니다", isPresented: $model.needsDownloadConsent) {
+                Button("받기") { run { await model.search(allowsDownload: true); await app.reload() } }
+                Button("취소", role: .cancel) {}
+            } message: {
+                Text("약 7분 걸리며 앱을 열어 두어야 합니다. 중간에 멈춰도 다음에 이어서 받습니다.")
+            }
+        }
+    }
+
+    private func text(_ kind: CriterionKind) -> Binding<String> {
+        Binding(get: { model.texts[kind] ?? "" }, set: { model.texts[kind] = $0 })
+    }
+
+    private func run(_ work: @escaping @MainActor () async -> Void) { search = Task { await work() } }
+
+    @ViewBuilder private func results(_ output: ScreenOutput) -> some View {
+        @Bindable var model = model
+        Section {
+            if output.matches.isEmpty { Text("조건에 맞는 배당주가 없습니다. 조건을 완화해 보세요.").foregroundStyle(.secondary) }
+            ForEach(model.rows) { StockResultRow(row: $0) }
+        } header: {
+            HStack {
+                Text("결과 \(output.matches.count.formatted())종목")
+                Spacer()
+                Picker("정렬", selection: $model.sort) { ForEach(RecommendSort.allCases, id: \.self) { Text($0.title).tag($0) } }
+                    .labelsHidden()
+            }
+        } footer: {
+            VStack(alignment: .leading, spacing: 4) {
+                if let date = model.updatedAt { Text("배당 데이터 기준 \(date.formatted(date: .abbreviated, time: .omitted))") }
+                Text("입력한 조건에 맞는 종목이며 매수 권유가 아닙니다.")
+            }
+        }
+        if !output.unavailable.isEmpty {
+            Section { DisclosureGroup("값이 없어 제외 \(output.unavailable.count.formatted())종목") { ForEach(model.unavailableRows) { StockResultRow(row: $0) } } }
+        }
+        Section { Button("데이터 새로 받기", systemImage: "arrow.clockwise") { run { await model.search(allowsDownload: true, force: true) } }.disabled(model.progress != nil) }
+    }
+}
+
+private struct CriterionField: View {
+    let kind: CriterionKind
+    @Binding var text: String
+    let error: String?
+    var focus: FocusState<Bool>.Binding
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(kind.title)
+                Spacer(minLength: 12)
+                TextField("상관없음", text: $text)
+                    .keyboardType(kind.allowsDecimal ? .decimalPad : .numberPad)
+                    .multilineTextAlignment(.trailing)
+                    .focused(focus)
+                    .accessibilityLabel("\(kind.title) \(kind.suffix)")
+                Text(kind.suffix).foregroundStyle(.secondary).accessibilityHidden(true)
+            }
+            if let error { Label(error, systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(.red) }
+        }
+    }
+}
+
+private struct SyncProgressView: View {
+    let progress: SyncProgress
+    let stop: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if progress.total > 0 {
+                ProgressView(value: Double(progress.completed), total: Double(progress.total)) {
+                    Text("\(title) \(progress.completed.formatted()) / \(progress.total.formatted())").monospacedDigit()
+                }
+            } else {
+                ProgressView { Text(title) }
+            }
+            Button("중단", role: .cancel, action: stop).buttonStyle(.bordered)
+        }
+    }
+
+    private var title: String {
+        switch progress.phase {
+        case .listings: "1/3 종목 목록"
+        case .dividends: "2/3 배당"
+        case .perShare: "3/3 실적"
+        case .done: "마무리"
+        }
+    }
+}
+
+struct StockResultRow: View {
+    let row: ScreenRow
+
+    var body: some View {
+        HStack {
+            NavigationLink { StockDetailView(row: row) } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    ViewThatFits(in: .horizontal) {
+                        HStack { Text(row.listing.name).font(.headline); Spacer(minLength: 8); yield }
+                        VStack(alignment: .leading) { Text(row.listing.name).font(.headline); yield }
+                    }
+                    Text([CriterionKind.roe, .per, .pbr].map { "\($0.title) \(Formatting.metric(row.metrics.values[$0] ?? .unavailable, kind: $0))" }.joined(separator: "  "))
+                        .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                }
+                .accessibilityElement(children: .combine)
+            }
+            WatchStar(code: row.id, name: row.listing.name)
+        }
+    }
+
+    private var yield: some View {
+        Text("배당 \(Formatting.metric(row.metrics.values[.dividendYield] ?? .unavailable, kind: .dividendYield))").monospacedDigit().foregroundStyle(.tint)
+    }
+}

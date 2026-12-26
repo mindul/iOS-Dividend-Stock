@@ -34,6 +34,7 @@ public final class AppModel {
     public var taxPercent: Decimal { didSet { defaults.set("\(taxPercent)", forKey: "taxPercent") } }
     public var notificationsEnabled: Bool { didSet { defaults.set(notificationsEnabled, forKey: "notificationsEnabled") } }
 
+    @ObservationIgnored private var needsAnotherRefresh = false
     @ObservationIgnored public let store: MarketStore
     @ObservationIgnored public let sync: ScreenerSync
     @ObservationIgnored let vault: CredentialVault
@@ -95,14 +96,23 @@ public final class AppModel {
 
     /// 저장된 값을 먼저 보여준 뒤 보유·관심종목을 갱신한다.
     public func refresh(force: Bool) async {
-        guard !isRefreshing else { return }
+        guard !isRefreshing else {
+            // 갱신 중에 추가한 종목도 놓치지 않도록 끝난 뒤 한 번 더 돈다.
+            needsAnotherRefresh = true
+            return
+        }
         isRefreshing = true
         defer { isRefreshing = false }
         await reload()
-        let report = await refresher.refresh(force: force)
-        failedCodes = report.failedCodes
-        message = report.message
-        await reload()
+        var force = force
+        repeat {
+            needsAnotherRefresh = false
+            let report = await refresher.refresh(force: force)
+            failedCodes = report.failedCodes
+            message = report.message
+            await reload()
+            force = false
+        } while needsAnotherRefresh
     }
 
     public func prepareSearch() async throws { try await refresher.refreshListings() }
