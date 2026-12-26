@@ -11,7 +11,7 @@ struct DividendView: View {
                 StatusSection()
                 if let dashboard = app.dashboard {
                     if dashboard.summary.payments.isEmpty && dashboard.schedule.isEmpty {
-                        SquirrelEmptyView(title: "아직 모을 배당이 없습니다", message: "보유 탭에서 배당주를 추가하면 받을 배당금과 일정이 여기에 나타납니다.") {}
+                        MascotEmptyView(title: "아직 모을 배당이 없습니다", message: "보유 탭에서 배당주를 추가하면 받을 배당금과 일정이 여기에 나타납니다.") {}
                             .listRowBackground(Color.clear)
                     } else {
                         TotalSection(summary: dashboard.summary)

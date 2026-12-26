@@ -90,6 +90,7 @@ import SwiftData
     var price: Decimal
     var eps: Decimal
     var bps: Decimal
+    var marketCap: Decimal?
     var fetchedAt: Date
 
     init(_ quote: Quote) {
@@ -97,6 +98,7 @@ import SwiftData
         price = quote.price
         eps = quote.perShare.eps
         bps = quote.perShare.bps
+        marketCap = quote.marketCap
         fetchedAt = quote.fetchedAt
     }
 }

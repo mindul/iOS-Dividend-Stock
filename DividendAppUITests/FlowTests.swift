@@ -92,6 +92,11 @@ final class FlowTests: DemoTestCase {
         let star = app.buttons["KT&G 관심종목 등록"]
         XCTAssertTrue(star.waitForExistence(timeout: 10))
         shoot(app, "6-recommend")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'KT&G' AND label CONTAINS 'PER'")).firstMatch.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '조회' AND label CONTAINS '최근 결산 실적 기준'")).firstMatch.waitForExistence(timeout: 5))
+        shoot(app, "6b-detail-unwatched")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(star.waitForExistence(timeout: 5))
         star.tap()
         XCTAssertTrue(app.buttons["KT&G 관심종목 해제"].waitForExistence(timeout: 5))
         app.tabBars.buttons["관심"].tap()

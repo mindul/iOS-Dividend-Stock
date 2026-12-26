@@ -29,7 +29,7 @@ struct SettingsView: View {
                     Toggle("배당 일정 알림", isOn: Binding(get: { app.notificationsEnabled }, set: setNotifications))
                 } footer: {
                     Text(notificationDenied
-                        ? "iPhone 설정에서 배당다람쥐의 알림을 허용해 주세요."
+                        ? "iPhone 설정에서 배당강아지의 알림을 허용해 주세요."
                         : "금액이 발표된 배당의 마지막 매수일 3일 전과 당일, 지급일 오전 9시에 알려드립니다. 새 일정은 앱을 열 때 반영됩니다.")
                 }
                 BackupSection()

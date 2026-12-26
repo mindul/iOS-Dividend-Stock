@@ -66,6 +66,13 @@ public actor RefreshService {
         return RefreshReport(failedCodes: failed, message: firstError.map(ErrorText.describe), needsCredentials: needsCredentials)
     }
 
+    /// 종목 하나의 현재가를 받는다. 우선주는 보통주의 실적도 받는다.
+    public func refreshQuote(code: String) async throws {
+        guard try await store.isListed(code: code) else { return }
+        try await updateQuote(code, force: false, maxAge: 60)
+        if let common = try await store.listing(code: code)?.commonCode { try await updateQuote(common, force: false) }
+    }
+
     /// 시세를 못 받아도 배당은 받는다. 상장폐지된 종목은 요청하지 않는다.
     private nonisolated func update(_ code: String, includesDividends: Bool, force: Bool) async -> (any Error)? {
         do {
@@ -80,9 +87,9 @@ public actor RefreshService {
         return firstError
     }
 
-    private nonisolated func updateQuote(_ code: String, force: Bool) async throws {
+    private nonisolated func updateQuote(_ code: String, force: Bool, maxAge: TimeInterval = 600) async throws {
         let age = try await store.quote(code: code).map { now().timeIntervalSince($0.fetchedAt) } ?? .infinity
-        if force || age >= 600 { try await store.apply(quote: quotes.quote(code: code)) }
+        if force || age >= maxAge { try await store.apply(quote: quotes.quote(code: code)) }
     }
 
     private nonisolated func updateDividends(_ code: String, force: Bool) async throws {

@@ -29,7 +29,7 @@ targets:
         DEVELOPMENT_TEAM: W8F8P4G699
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: 배당다람쥐
+        INFOPLIST_KEY_CFBundleDisplayName: 배당강아지
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor

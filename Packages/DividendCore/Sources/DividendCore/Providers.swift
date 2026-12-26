@@ -41,12 +41,15 @@ public struct Quote: Equatable, Codable, Sendable {
     public let code: String
     public let price: Decimal
     public let perShare: PerShare
+    /// 억 원.
+    public let marketCap: Decimal?
     public let fetchedAt: Date
 
-    public init(code: String, price: Decimal, perShare: PerShare, fetchedAt: Date) {
+    public init(code: String, price: Decimal, perShare: PerShare, marketCap: Decimal? = nil, fetchedAt: Date) {
         self.code = code
         self.price = price
         self.perShare = perShare
+        self.marketCap = marketCap
         self.fetchedAt = fetchedAt
     }
 }

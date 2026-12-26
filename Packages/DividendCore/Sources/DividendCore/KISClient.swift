@@ -23,7 +23,7 @@ public struct KISClient: QuoteProvider, DividendProvider {
 
     public func quote(code: String) async throws -> Quote {
         struct Reply: Decodable {
-            struct Output: Decodable { let stck_prpr: String; let eps, bps: String? }
+            struct Output: Decodable { let stck_prpr: String; let eps, bps, hts_avls: String? }
             let output: Output
         }
         let data = try await get(
@@ -33,7 +33,8 @@ public struct KISClient: QuoteProvider, DividendProvider {
             throw KISError.malformedResponse
         }
         let perShare = PerShare(eps: output.eps.flatMap(Self.decimal) ?? 0, bps: output.bps.flatMap(Self.decimal) ?? 0)
-        return Quote(code: code, price: price, perShare: perShare, fetchedAt: now())
+        let marketCap = output.hts_avls.flatMap(Self.decimal).flatMap { $0 > 0 ? $0 : nil }
+        return Quote(code: code, price: price, perShare: perShare, marketCap: marketCap, fetchedAt: now())
     }
 
     public func dividends(code: String, from: DayDate, to: DayDate) async throws -> [DividendRecord] {

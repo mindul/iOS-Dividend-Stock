@@ -36,7 +36,7 @@ public final class AppModel {
     public var taxPercent: Decimal { didSet { defaults.set("\(taxPercent)", forKey: "taxPercent") } }
     public var notificationsEnabled: Bool { didSet { defaults.set(notificationsEnabled, forKey: "notificationsEnabled") } }
 
-    @ObservationIgnored /// 갱신 중에 들어온 요청. 값은 강제 갱신 여부다.
+    /// 갱신 중에 들어온 요청. 값은 강제 갱신 여부다.
     @ObservationIgnored private var queuedRefresh: Bool?
     @ObservationIgnored public let store: MarketStore
     @ObservationIgnored public let sync: ScreenerSync
@@ -116,6 +116,14 @@ public final class AppModel {
             await reload()
             next = queuedRefresh
         }
+    }
+
+    public func stockDetail(code: String) async -> StockDetail? { try? await store.stockDetail(code: code, asOf: today) }
+
+    /// 종목 상세 화면을 열 때 그 종목의 현재가를 받는다.
+    public func refreshDetail(code: String) async throws {
+        try await refresher.refreshQuote(code: code)
+        if try await store.trackedCodes().contains(code) { await reload() }
     }
 
     public func prepareSearch() async throws { try await refresher.refreshListings() }

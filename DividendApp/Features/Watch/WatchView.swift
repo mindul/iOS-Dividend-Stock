@@ -12,7 +12,7 @@ struct WatchView: View {
             List {
                 StatusSection()
                 if app.watch.isEmpty && app.isLoaded {
-                    SquirrelEmptyView(title: "관심종목이 없습니다", message: "추천 탭에서 ☆을 누르거나 직접 찾아 추가하세요.") {
+                    MascotEmptyView(title: "관심종목이 없습니다", message: "추천 탭에서 ☆을 누르거나 직접 찾아 추가하세요.") {
                         Button("종목 찾기") { isSearching = true }.buttonStyle(.borderedProminent).tint(.buttonFill)
                     }
                     .listRowBackground(Color.clear)

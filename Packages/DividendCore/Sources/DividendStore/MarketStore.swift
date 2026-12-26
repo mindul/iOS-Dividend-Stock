@@ -18,6 +18,12 @@ public struct ScreenOutput: Sendable {
     public let unavailable: [ScreenRow]
 }
 
+public struct StockDetail: Sendable {
+    public let row: ScreenRow
+    /// 현재가를 받은 시각. 종목 목록의 가격을 쓰면 nil.
+    public let quoteDate: Date?
+}
+
 @ModelActor
 public actor MarketStore {
     public static func makeContainer(inMemory: Bool = false) throws -> ModelContainer {
@@ -143,6 +149,7 @@ public actor MarketStore {
             entity.price = quote.price
             entity.eps = quote.perShare.eps
             entity.bps = quote.perShare.bps
+            entity.marketCap = quote.marketCap
             entity.fetchedAt = quote.fetchedAt
         } else {
             modelContext.insert(QuoteEntity(quote))
@@ -152,7 +159,7 @@ public actor MarketStore {
 
     public func quote(code: String) throws -> Quote? {
         try modelContext.fetch(FetchDescriptor<QuoteEntity>(predicate: #Predicate { $0.code == code })).first.map {
-            Quote(code: $0.code, price: $0.price, perShare: PerShare(eps: $0.eps, bps: $0.bps), fetchedAt: $0.fetchedAt)
+            Quote(code: $0.code, price: $0.price, perShare: PerShare(eps: $0.eps, bps: $0.bps), marketCap: $0.marketCap, fetchedAt: $0.fetchedAt)
         }
     }
 
@@ -251,18 +258,28 @@ public actor MarketStore {
 
     /// 관심종목의 지표. 현재가를 쓰고, 상장폐지된 종목도 남긴다.
     public func watchRows(asOf: DayDate) throws -> [ScreenRow] {
-        try watchEntries().map { entry in
-            let entity = try stock(entry.code)
-            let listing = entity?.listing ?? StockListing(
-                code: entry.code, name: entry.code, market: .kospi, group: "", isPreferred: false, isSuspended: false,
-                commonCode: nil, basePrice: 0, roe: nil, fiscalMonth: nil, marketCap: 0)
-            let isListed = entity?.isListed ?? false
-            let base = try listing.commonCode.map(stock) ?? entity
-            let baseCode = listing.commonCode ?? listing.code
-            let perShare = try quote(code: baseCode)?.perShare ?? Self.perShare(base)
-            let price = isListed ? try quote(code: entry.code)?.price ?? listing.basePrice : 0
-            return row(listing, base: base, price: price, perShare: perShare, dividends: try dividendRecords(code: entry.code), asOf: asOf)
-        }
+        try watchEntries().map { try currentRow(code: $0.code, quote: quote(code: $0.code), asOf: asOf) }
+    }
+
+    /// 종목 상세 화면의 지표. 종목 목록보다 오래된 시세는 쓰지 않는다.
+    public func stockDetail(code: String, asOf: DayDate) throws -> StockDetail? {
+        guard try stock(code) != nil else { return nil }
+        var quote = try quote(code: code)
+        if let fetchedAt = quote?.fetchedAt, let listed = try listingsDate(), listed.timeIntervalSince(fetchedAt) > 86_400 { quote = nil }
+        return StockDetail(row: try currentRow(code: code, quote: quote, asOf: asOf), quoteDate: quote?.fetchedAt)
+    }
+
+    private func currentRow(code: String, quote: Quote?, asOf: DayDate) throws -> ScreenRow {
+        let entity = try stock(code)
+        let listing = entity?.listing ?? StockListing(
+            code: code, name: code, market: .kospi, group: "", isPreferred: false, isSuspended: false,
+            commonCode: nil, basePrice: 0, roe: nil, fiscalMonth: nil, marketCap: 0)
+        let base = try listing.commonCode.map(stock) ?? entity
+        let perShare = try self.quote(code: listing.commonCode ?? code)?.perShare ?? Self.perShare(base)
+        let price = entity?.isListed == true ? quote?.price ?? listing.basePrice : 0
+        return row(
+            listing, base: base, price: price, perShare: perShare, marketCap: quote?.marketCap,
+            dividends: try dividendRecords(code: code), asOf: asOf)
     }
 
     /// 전체 시장에서 최근 1년 안에 배당한 종목을 조건으로 거른다.
@@ -283,12 +300,13 @@ public actor MarketStore {
     }
 
     private func row(
-        _ listing: StockListing, base: StockEntity?, price: Decimal, perShare: PerShare?, dividends: [DividendRecord], asOf: DayDate
+        _ listing: StockListing, base: StockEntity?, price: Decimal, perShare: PerShare?, marketCap: Decimal? = nil,
+        dividends: [DividendRecord], asOf: DayDate
     ) -> ScreenRow {
         ScreenRow(
             listing: listing, price: price, roeFiscalMonth: base?.fiscalMonth,
             metrics: MetricsBuilder.make(
-                price: price, roe: base?.roe, perShare: perShare, marketCap: listing.marketCap,
+                price: price, roe: base?.roe, perShare: perShare, marketCap: marketCap ?? listing.marketCap,
                 trailing: DividendAnalyzer.trailing(dividends, asOf: asOf), usesCommonStock: listing.commonCode != nil))
     }
 

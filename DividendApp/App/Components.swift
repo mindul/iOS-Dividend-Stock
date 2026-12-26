@@ -30,14 +30,14 @@ struct StatusSection: View {
     }
 }
 
-struct SquirrelEmptyView<Actions: View>: View {
+struct MascotEmptyView<Actions: View>: View {
     let title: String
     let message: String
     @ViewBuilder var actions: Actions
 
     var body: some View {
         VStack(spacing: 12) {
-            Image(.squirrel).resizable().scaledToFit().frame(width: 112).clipShape(.rect(cornerRadius: 28)).accessibilityHidden(true)
+            Image(.puppy).resizable().scaledToFit().frame(width: 112).clipShape(.rect(cornerRadius: 28)).accessibilityHidden(true)
             Text(title).font(.headline)
             Text(message).font(.subheadline).foregroundStyle(.secondary)
             actions

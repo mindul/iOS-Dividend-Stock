@@ -31,7 +31,7 @@ struct BackupSection: View {
                     } catch { result = ErrorText.describe(error) }
                 }
             }
-            .fileExporter(isPresented: $isExporting, document: document, contentType: .json, defaultFilename: "배당다람쥐-\(app.today.compact)") {
+            .fileExporter(isPresented: $isExporting, document: document, contentType: .json, defaultFilename: "배당강아지-\(app.today.compact)") {
                 if case .success = $0 { result = "백업 파일을 저장했습니다." }
             }
             Button("가져오기", systemImage: "square.and.arrow.down") { isImporting = true }

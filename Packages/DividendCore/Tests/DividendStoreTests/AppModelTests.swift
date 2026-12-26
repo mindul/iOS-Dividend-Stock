@@ -152,6 +152,46 @@ import Testing
         let rows = try #require(m.dashboard).schedule.filter { $0.kind == .lastBuy }
         #expect(rows.count == 1 && rows.first?.isAmountKnown == true)
     }
+    // 종목 상세
+    @Test func detailUsesCurrentPriceForUnwatchedStock() async throws {
+        let provider = FakeProvider(stocks: [ktng]), m = try await model(provider)
+        let before = try #require(await m.stockDetail(code: "033780"))
+        #expect(before.row.price == 162_600 && before.quoteDate == nil)
+        try await m.refreshDetail(code: "033780")
+        let after = try #require(await m.stockDetail(code: "033780"))
+        #expect(after.row.price == 159_500 && after.quoteDate == now)
+        #expect(after.row.metrics.values[.per] == .value(Decimal(159_500) / 8973))
+        #expect(after.row.metrics.values[.pbr] == .value(Decimal(159_500) / 89409))
+        #expect(after.row.metrics.values[.dividendYield] == .value(Decimal(6600) / 159_500 * 100))
+        #expect(after.row.metrics.values[.marketCap] == .value(165_578))
+        #expect(m.watch.isEmpty)
+        #expect(await provider.counts == [1, 0])
+    }
+    @Test func detailRefreshUpdatesTheWatchTab() async throws {
+        let m = try await model()
+        try await m.toggleWatch(code: "033780")
+        try await m.refreshDetail(code: "033780")
+        #expect(m.watch.first?.row.price == 159_500 && m.watch.first?.quoteDate == now)
+    }
+    @Test func detailOfPreferredStockAlsoFetchesTheCommonStock() async throws {
+        let provider = FakeProvider(), m = try await model(provider)
+        try await m.store.apply(listings: [ktng, listing("033785", preferredOf: "033780")], at: now)
+        try await m.refreshDetail(code: "033785")
+        #expect(await provider.quoteCalls.sorted() == ["033780", "033785"])
+        #expect(await m.stockDetail(code: "033785")?.row.metrics.values[.per] == .value(Decimal(159_500) / 8973))
+    }
+    @Test func detailFailureKeepsTheListPrice() async throws {
+        let provider = FakeProvider(), m = try await model(provider)
+        await provider.set(quoteFailures: ["033780"])
+        await #expect(throws: KISError.malformedResponse) { try await m.refreshDetail(code: "033780") }
+        #expect(await m.stockDetail(code: "033780")?.row.price == 162_600)
+    }
+    @Test func detailIgnoresAQuoteOlderThanTheList() async throws {
+        let m = try await model()
+        try await m.store.apply(quote: Quote(code: "033780", price: 1, perShare: PerShare(eps: 1, bps: 1), fetchedAt: now.addingTimeInterval(-3 * 86_400)))
+        let detail = try #require(await m.stockDetail(code: "033780"))
+        #expect(detail.row.price == 162_600 && detail.quoteDate == nil)
+    }
     // 키
     @Test func wrongKeyKeepsThePreviousOne() async throws {
         let m = try await model()

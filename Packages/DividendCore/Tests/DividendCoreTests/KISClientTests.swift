@@ -54,4 +54,11 @@ import Testing
         let h = try KISHarness { r, _ in r.isTokenRequest ? KISHarness.token() : (404, Data("<html>".utf8)) }
         await #expect(throws: KISError.malformedResponse) { try await h.client.quote(code: "033780") }
     }
+
+    @Test(arguments: [(#""hts_avls":"45232","#, Decimal(45232)), (#""hts_avls":"0","#, nil), ("", nil)] as [(String, Decimal?)])
+    func quoteReadsMarketCap(field: String, expected: Decimal?) async throws {
+        let reply = Data("{\"rt_cd\":\"0\",\"output\":{\(field)\"stck_prpr\":\"24250\",\"eps\":\"3688.00\",\"bps\":\"31745.00\"}}".utf8)
+        let h = try KISHarness { r, _ in r.isTokenRequest ? KISHarness.token() : (200, reply) }
+        #expect(try await h.client.quote(code: "175330").marketCap == expected)
+    }
 }

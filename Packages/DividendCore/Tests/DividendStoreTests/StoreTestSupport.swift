@@ -64,7 +64,7 @@ actor FakeProvider: QuoteProvider, DividendProvider, StockDirectory {
         if let quoteDelay { try await Task.sleep(for: quoteDelay) }
         if quoteFailures.contains(code) { throw KISError.malformedResponse }
         if let error = failures[code] { throw error }
-        return Quote(code: code, price: 159_500, perShare: PerShare(eps: 8973, bps: 89409), fetchedAt: now)
+        return Quote(code: code, price: 159_500, perShare: PerShare(eps: 8973, bps: 89409), marketCap: 165_578, fetchedAt: now)
     }
     func dividends(code: String, from: DayDate, to: DayDate) async throws -> [DividendRecord] {
         try Task.checkCancellation()

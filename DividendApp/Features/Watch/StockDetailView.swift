@@ -9,10 +9,13 @@ struct StockDetailView: View {
     @State private var target = ""
     @State private var isTrading = false
     @State private var error: String?
+    @State private var detail: StockDetail?
+    @State private var quoteError: String?
     @FocusState private var isFocused: Bool
 
     private var watched: WatchRow? { app.watch.first { $0.id == row.id } }
-    private var current: ScreenRow { watched?.row ?? row }
+    private var current: ScreenRow { watched?.row ?? detail?.row ?? row }
+    private var quoteDate: Date? { watched?.quoteDate ?? detail?.quoteDate }
 
     var body: some View {
         List {
@@ -46,11 +49,18 @@ struct StockDetailView: View {
         }
         .sheet(isPresented: $isTrading) { TradeForm(listing: row.listing, editing: nil) }
         .errorAlert($error)
+        .task(id: row.id) { await loadQuote() }
     }
 
     private var notes: String {
         var lines: [String] = []
-        if let date = watched?.quoteDate { lines.append("시세 기준 \(date.formatted(date: .abbreviated, time: .shortened))") }
+        if let date = quoteDate {
+            lines.append("현재가 \(date.formatted(date: .abbreviated, time: .shortened)) 조회")
+        } else {
+            lines.append("가격은 종목 목록의 전 거래일 종가 기준")
+        }
+        if let quoteError { lines.append("현재가를 받지 못했습니다. \(quoteError)") }
+        lines.append("PER·PBR은 최근 결산 실적 기준")
         if let month = current.roeFiscalMonth, month.count == 6 { lines.append("ROE 실적 기준 \(month.prefix(4))년 \(Int(month.suffix(2)) ?? 0)월") }
         if current.metrics.usesCommonStock { lines.append("ROE, PER, PBR은 보통주 실적 기준") }
         if current.metrics.hasOutlier, let yield = current.metrics.reportedYield {
@@ -61,6 +71,18 @@ struct StockDetailView: View {
 
     private var isTargetValid: Bool { target.isEmpty || NumberInput.decimal(target) != nil }
     private var hasChanges: Bool { memo != watched?.entry.memo || NumberInput.decimal(target) != watched?.entry.targetPrice }
+
+    private func loadQuote() async {
+        detail = await app.stockDetail(code: row.id)
+        do {
+            try await app.refreshDetail(code: row.id)
+            quoteError = nil
+        } catch {
+            if Task.isCancelled { return }
+            quoteError = ErrorText.describe(error)
+        }
+        detail = await app.stockDetail(code: row.id)
+    }
 
     private func saveWatch() {
         guard var entry = watched?.entry else { return }
