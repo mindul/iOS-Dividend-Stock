@@ -26,6 +26,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.dividendsquirrel.app
+        DEVELOPMENT_TEAM: W8F8P4G699
+        CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: 배당다람쥐
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
