@@ -52,6 +52,7 @@ class DemoTestCase: XCTestCase {
         if app.textFields["단가"].frame.maxY > app.frame.height * 0.8 { app.swipeUp() }
         tapInput(app.textFields["단가"])
         app.textFields["단가"].typeText(price)
+        XCTAssertEqual(app.textFields["단가"].value as? String, Int(price)!.formatted(.number.locale(Locale(identifier: "ko_KR"))))
         app.buttons["저장"].tap()
     }
 }
@@ -70,6 +71,10 @@ final class FlowTests: DemoTestCase {
         shoot(app, "3-holding-detail")
         app.tabBars.buttons["배당"].tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '55,836원'")).firstMatch.waitForExistence(timeout: 5))
+        let past = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '지난 12개월 배당금'")).firstMatch
+        let next = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '앞으로 12개월 예상 배당금'")).firstMatch
+        XCTAssertTrue(past.exists && next.exists)
+        XCTAssertLessThan(past.frame.minY, next.frame.minY)
         shoot(app, "4-dividend")
         app.swipeUp()
         shoot(app, "4b-dividend-schedule")
@@ -237,6 +242,65 @@ final class StateTests: DemoTestCase {
         XCTAssertEqual(edited.count, 3)
         app.buttons["저장"].tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "\(edited)주 × 100,000원")).firstMatch.waitForExistence(timeout: 5))
+    }
+
+    /// 글자를 크게 써도 정렬과 지표는 한 줄이어야 한다.
+    func testLargeTextStaysOnOneLine() {
+        let app = launch("-tab", "recommend", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryXXXL")
+        XCTAssertTrue(app.textFields["ROE % 이상"].waitForExistence(timeout: 10))
+        app.swipeUp()
+        app.textFields["시가총액 억 이상"].tap()
+        app.textFields["시가총액 억 이상"].typeText("10000")
+        XCTAssertEqual(app.textFields["시가총액 억 이상"].value as? String, "10,000")
+        app.textFields["PER 미만"].tap()
+        app.textFields["PER 미만"].typeText("20")
+        closeKeyboard(app)
+        app.buttons["조회"].tap()
+        if app.alerts.buttons["받기"].waitForExistence(timeout: 5) { app.alerts.buttons["받기"].tap() }
+        let sort = app.buttons["정렬"]
+        XCTAssertTrue(sort.waitForExistence(timeout: 10))
+        XCTAssertEqual(sort.value as? String, "수익률 높은 순")
+        XCTAssertLessThan(sort.frame.height, 45)
+        app.swipeUp()
+        shoot(app, "21-one-line-recommend")
+        let star = app.buttons["KT&G 관심종목 등록"]
+        XCTAssertTrue(star.waitForExistence(timeout: 5))
+        star.tap()
+        app.tabBars.buttons["관심"].tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS '159,500원'")).firstMatch.waitForExistence(timeout: 5))
+        shoot(app, "22-one-line-watch")
+    }
+
+    /// 빠르게 입력하거나 지워도 숫자가 빠지거나 늘지 않아야 한다.
+    func testGroupedInputKeepsEveryDigit() {
+        let app = launch("-tab", "recommend")
+        let cap = app.textFields["시가총액 억 이상"]
+        XCTAssertTrue(cap.waitForExistence(timeout: 10))
+        cap.tap()
+        var typed = ""
+        for part in ["10000", "2345"] {
+            cap.typeText(part)
+            typed += part
+            XCTAssertEqual(cap.value as? String, Int(typed)!.formatted(.number.locale(Locale(identifier: "ko_KR"))))
+        }
+        for _ in 0..<4 {
+            cap.typeText(XCUIKeyboardKey.delete.rawValue)
+            typed.removeLast()
+            XCTAssertEqual(cap.value as? String, Int(typed)!.formatted(.number.locale(Locale(identifier: "ko_KR"))))
+        }
+        cap.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5))
+        for number in ["987654321", "1000", "50000000"] {
+            cap.typeText(number)
+            XCTAssertEqual(cap.value as? String, Int(number)!.formatted(.number.locale(Locale(identifier: "ko_KR"))))
+            cap.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: number.count))
+        }
+        XCTAssertEqual(cap.value as? String, "상관없음")
+        // 조회를 누르면 키보드가 내려간다.
+        cap.typeText("10000")
+        shoot(app, "23-grouped-input")
+        app.swipeUp()
+        app.buttons["조회"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
     }
 
     func testDecimalROEShowsAnError() {

@@ -44,6 +44,8 @@ public struct MonthBar: Identifiable, Hashable, Sendable {
 }
 
 public struct DividendDashboard: Sendable {
+    /// 지난 12개월 동안 받은 배당.
+    public let received: ForecastSummary
     public let summary: ForecastSummary
     public let months: [MonthBar]
     public let schedule: [ScheduleItem]
@@ -79,11 +81,12 @@ extension MarketStore {
 
     public func dashboard(asOf: DayDate, taxRate: Decimal, calendar: TradingCalendar) throws -> DividendDashboard {
         let tradesByCode = Dictionary(grouping: try trades(code: nil), by: \.code)
-        var payments: [ExpectedPayment] = [], schedule: Set<ScheduleItem> = []
+        var payments: [ExpectedPayment] = [], received: [ExpectedPayment] = [], schedule: Set<ScheduleItem> = []
         for code in try trackedCodes() {
             let name = try knownListing(code).name, records = try dividendRecords(code: code), trades = tradesByCode[code] ?? []
             let forecast = try DividendForecaster.forecast(records: records, trades: trades, asOf: asOf, taxRate: taxRate, calendar: calendar)
             payments += forecast.payments
+            received += try DividendForecaster.received(records: records, trades: trades, asOf: asOf, taxRate: taxRate, calendar: calendar).payments
             for payment in forecast.payments {
                 guard let date = payment.payDate else { continue }
                 schedule.insert(ScheduleItem(
@@ -108,7 +111,9 @@ extension MarketStore {
             let (year, month) = (index / 12, index % 12 + 1), net = summary.net(year: year, month: month)
             return MonthBar(year: year, month: month, confirmed: net.confirmed, estimated: net.estimated)
         }
-        return DividendDashboard(summary: summary, months: months, schedule: schedule.sorted { ($0.date, $0.name, $0.id) < ($1.date, $1.name, $1.id) })
+        return DividendDashboard(
+            received: ForecastSummary(payments: received), summary: summary, months: months,
+            schedule: schedule.sorted { ($0.date, $0.name, $0.id) < ($1.date, $1.name, $1.id) })
     }
 
     func knownListing(_ code: String) throws -> StockListing {

@@ -31,7 +31,8 @@ public enum CriterionInput: Equatable, Sendable {
     case any, value(Decimal), invalid(String)
 
     public static func parse(_ text: String, for kind: CriterionKind) -> CriterionInput {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if kind == .marketCap { trimmed = trimmed.replacingOccurrences(of: ",", with: "") }
         if trimmed.isEmpty { return .any }
         let isValid = kind.allowsDecimal
             ? trimmed.wholeMatch(of: /[0-9]{1,9}(\.[0-9]{1,2})?|\.[0-9]{1,2}/) != nil

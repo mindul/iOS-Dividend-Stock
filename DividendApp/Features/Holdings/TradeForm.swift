@@ -37,8 +37,8 @@ struct TradeForm: View {
                 Section {
                     DatePicker("체결일", selection: $date, in: ...Date(), displayedComponents: .date)
                         .environment(\.timeZone, DayDate.timeZone)
-                    LabeledContent("수량") { TextField("0", text: $quantity).keyboardType(.numberPad).focused($isFocused) }
-                    LabeledContent("단가") { TextField("0", text: $price).keyboardType(.decimalPad).focused($isFocused) }
+                    LabeledContent("수량") { GroupedNumberField("0", text: $quantity, label: "수량").focused($isFocused) }
+                    LabeledContent("단가") { GroupedNumberField("0", text: $price, label: "단가", keyboard: .decimalPad).focused($isFocused) }
                 }
                 .multilineTextAlignment(.trailing)
                 Section("메모") { TextField("증권사, 계좌 등 (선택)", text: $memo).focused($isFocused) }

@@ -73,7 +73,7 @@ private struct OverrideForm: View {
             Form {
                 Section("기준일 \(Formatting.day(record.recordDate))") {
                     LabeledContent("주당 배당금") {
-                        TextField("0", text: $amount).keyboardType(.decimalPad).multilineTextAlignment(.trailing).focused($isFocused)
+                        GroupedNumberField("0", text: $amount, label: "주당 배당금", keyboard: .decimalPad).focused($isFocused)
                     }
                     Toggle("지급일을 알고 있음", isOn: $hasPayDate)
                     if hasPayDate { DatePicker("지급일", selection: $payDate, displayedComponents: .date).environment(\.timeZone, DayDate.timeZone) }

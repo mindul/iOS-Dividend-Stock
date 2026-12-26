@@ -43,6 +43,19 @@ public enum NumberInput {
         return Decimal(string: cleaned, locale: Locale(identifier: "en_US_POSIX"))
     }
 
+    /// 입력 중인 숫자에 세 자리마다 쉼표를 넣는다. 숫자가 아니면 그대로 둔다.
+    public static func grouped(_ text: String) -> String {
+        let cleaned = text.replacingOccurrences(of: ",", with: "")
+        guard cleaned.wholeMatch(of: /[0-9]+(\.[0-9]*)?/) != nil else { return text }
+        let parts = cleaned.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false)
+        var result = ""
+        for (index, digit) in parts[0].enumerated() {
+            if index > 0, (parts[0].count - index).isMultiple(of: 3) { result.append(",") }
+            result.append(digit)
+        }
+        return parts.count > 1 ? "\(result).\(parts[1])" : result
+    }
+
     public static func quantity(_ text: String) -> Int? {
         guard let value = decimal(text), let quantity = Int("\(value)"), quantity > 0 else { return nil }
         return quantity

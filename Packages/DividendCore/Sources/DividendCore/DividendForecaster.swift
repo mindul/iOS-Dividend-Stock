@@ -46,14 +46,9 @@ public enum DividendForecaster {
         let announced = records.filter { $0.amount > 0 }
 
         func payment(_ record: DividendRecord, perShare: Decimal, isEstimated: Bool, isAdjusted: Bool) throws -> ExpectedPayment? {
-            let lastBuy = calendar.lastBuyDate(recordDate: record.recordDate)
-            let quantity = try PositionCalculator.position(trades, asOf: min(lastBuy, asOf)).quantity
-            guard quantity > 0 else { return nil }
-            let gross = perShare * Decimal(quantity)
-            return ExpectedPayment(
-                code: record.code, recordDate: record.recordDate, kind: record.kind, payDate: record.payDate, perShare: perShare,
-                quantity: quantity, gross: gross, net: afterTax(gross, rate: taxRate),
-                isEstimated: isEstimated, isOutlierAdjusted: isAdjusted)
+            try Self.payment(
+                record, perShare: perShare, isEstimated: isEstimated, isAdjusted: isAdjusted,
+                trades: trades, asOf: asOf, taxRate: taxRate, calendar: calendar)
         }
 
         let upcoming = announced.filter { record in
@@ -75,6 +70,32 @@ public enum DividendForecaster {
             }
         }
         return ForecastSummary(payments: payments)
+    }
+
+    /// 한 종목에서 지난 365일 동안 받은 배당. 당시 보유 수량으로 계산하고, 오늘 지급분은 예상에 넣는다.
+    public static func received(
+        records: [DividendRecord], trades: [TradeEntry], asOf: DayDate, taxRate: Decimal, calendar: TradingCalendar
+    ) throws -> ForecastSummary {
+        let start = asOf.adding(days: -365)
+        return ForecastSummary(payments: try records
+            .filter { $0.amount > 0 && !DividendAnalyzer.isPending($0, asOf: asOf) && $0.referenceDate >= start && $0.referenceDate < asOf }
+            .compactMap {
+                try payment($0, perShare: $0.amount, isEstimated: false, isAdjusted: false, trades: trades, asOf: asOf, taxRate: taxRate, calendar: calendar)
+            })
+    }
+
+    private static func payment(
+        _ record: DividendRecord, perShare: Decimal, isEstimated: Bool, isAdjusted: Bool,
+        trades: [TradeEntry], asOf: DayDate, taxRate: Decimal, calendar: TradingCalendar
+    ) throws -> ExpectedPayment? {
+        let lastBuy = calendar.lastBuyDate(recordDate: record.recordDate)
+        let quantity = try PositionCalculator.position(trades, asOf: min(lastBuy, asOf)).quantity
+        guard quantity > 0 else { return nil }
+        let gross = perShare * Decimal(quantity)
+        return ExpectedPayment(
+            code: record.code, recordDate: record.recordDate, kind: record.kind, payDate: record.payDate, perShare: perShare,
+            quantity: quantity, gross: gross, net: afterTax(gross, rate: taxRate),
+            isEstimated: isEstimated, isOutlierAdjusted: isAdjusted)
     }
 
     /// 1년 뒤 회차가 이미 발표된 배당을 찾는다.

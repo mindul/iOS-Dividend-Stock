@@ -59,8 +59,8 @@ private struct WatchRowView: View {
                 if !item.result.verdicts.isEmpty { Text("\(item.result.passCount)/\(item.result.verdicts.count) 충족").foregroundStyle(.secondary) }
             }
             Text(price).font(.subheadline).monospacedDigit()
-            FlowText(parts: CriterionKind.allCases.filter { $0 != .marketCap || item.result.verdicts[$0] != nil }.map(part))
-                .font(.subheadline)
+            FlowText(parts: CriterionKind.allCases.filter { $0 != .marketCap }.map(part))
+            if item.result.verdicts[.marketCap] != nil { FlowText(parts: [part(.marketCap)]) }
             if let date = item.quoteDate, item.isListed {
                 Text("시세 기준 \(date.formatted(date: .abbreviated, time: .shortened))").font(.caption).foregroundStyle(.secondary)
             }
@@ -90,10 +90,10 @@ private struct WatchRowView: View {
     }
 }
 
-/// 항목 중간에서 줄이 바뀌지 않게 한다.
+/// 한 줄에 맞추고, 그래도 넘치면 항목 사이에서만 줄을 바꾼다.
 private struct FlowText: View {
     let parts: [String]
     var body: some View {
-        Text(parts.map { $0.replacingOccurrences(of: " ", with: "\u{00A0}") }.joined(separator: "   ")).monospacedDigit().foregroundStyle(.secondary)
+        OneLineText(parts.map { $0.replacingOccurrences(of: " ", with: "\u{00A0}") }.joined(separator: "  ")).monospacedDigit().foregroundStyle(.secondary)
     }
 }

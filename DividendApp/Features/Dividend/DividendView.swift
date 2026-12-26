@@ -10,10 +10,11 @@ struct DividendView: View {
             List {
                 StatusSection()
                 if let dashboard = app.dashboard {
-                    if dashboard.summary.payments.isEmpty && dashboard.schedule.isEmpty {
+                    if dashboard.received.payments.isEmpty && dashboard.summary.payments.isEmpty && dashboard.schedule.isEmpty {
                         MascotEmptyView(title: "아직 모을 배당이 없습니다", message: "보유 탭에서 배당주를 추가하면 받을 배당금과 일정이 여기에 나타납니다.") {}
                             .listRowBackground(Color.clear)
                     } else {
+                        ReceivedSection(received: dashboard.received)
                         TotalSection(summary: dashboard.summary)
                         Section("월별 배당금") {
                             MonthlyChart(months: dashboard.months)
@@ -33,17 +34,39 @@ struct DividendView: View {
     }
 }
 
+private struct BigAmount: View {
+    let title: String
+    let amount: Decimal
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            OneLineText(title).foregroundStyle(.secondary)
+            Text(Formatting.won(amount)).font(.largeTitle.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct ReceivedSection: View {
+    let received: ForecastSummary
+
+    var body: some View {
+        Section {
+            BigAmount(title: "지난 12개월 배당금 (세후)", amount: received.confirmedNet)
+        } footer: {
+            Text(received.payments.isEmpty
+                ? "거래 기록으로 보면 지난 12개월 동안 받은 배당이 없습니다."
+                : "거래 기록의 당시 보유 수량으로 계산했습니다. 실제 입금액과 조금 다를 수 있습니다.")
+        }
+    }
+}
+
 private struct TotalSection: View {
     let summary: ForecastSummary
 
     var body: some View {
         Section {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("앞으로 12개월 예상 배당금 (세후)").font(.subheadline).foregroundStyle(.secondary)
-                Text(Formatting.won(summary.confirmedNet + summary.estimatedNet))
-                    .font(.largeTitle.bold()).monospacedDigit().minimumScaleFactor(0.6)
-            }
-            .accessibilityElement(children: .combine)
+            BigAmount(title: "앞으로 12개월 예상 배당금 (세후)", amount: summary.confirmedNet + summary.estimatedNet)
             ValueRow(title: "확정", value: Formatting.won(summary.confirmedNet))
             ValueRow(title: "추정", value: Formatting.won(summary.estimatedNet))
         } footer: {

@@ -48,6 +48,31 @@ import Testing
         #expect(d.schedule.map(\.date) == d.schedule.map(\.date).sorted())
         #expect(!d.schedule.contains { $0.date < today })
     }
+    @Test func receivedUsesTheQuantityHeldAtEachRecordDate() async throws {
+        let m = try await model()
+        // 2월 결산배당은 10주, 8월 중간배당은 4주로 받았다.
+        try await m.saveTrade(trade(.buy, "20260105", 10))
+        try await m.saveTrade(trade(.sell, "20260601", 6))
+        #expect(m.dashboard?.received.payments.map(\.quantity) == [10, 4])
+        #expect(m.dashboard?.received.confirmedNet == Decimal(38_916 + 6_768))
+        // 모두 팔아도 받은 배당은 남는다.
+        try await m.saveTrade(trade(.sell, "20261001", 4))
+        #expect(m.dashboard?.received.confirmedNet == 45_684)
+        #expect(m.dashboard?.summary.payments.isEmpty == true)
+    }
+    @Test func receivedCountsOnlyDividendsPaidInTheLastYear() async throws {
+        let m = try await model()
+        let records = [
+            dividend("000001", "20251130", .interim, 100, "20251225"), // 1년보다 전
+            dividend("000001", "20251201", .settlement, 200, "20251226"), // 정확히 1년 전
+            dividend("000001", "20260930", .interim, 300, "20261225"), // 어제 지급
+            dividend("000001", "20261130", .settlement, 400, "20261226"), // 오늘 지급: 예상에 들어간다
+            dividend("000001", "20261215", .interim, 500, ""), // 지급일 미정
+        ]
+        try await m.store.apply(dividends: records, for: "000001", fetchedAt: now)
+        try await m.saveTrade(trade(.buy, "20250105", 1, code: "000001"))
+        #expect(m.dashboard?.received.payments.map(\.perShare) == [200, 300])
+    }
     @Test func watchedStockShowsLastBuyOnly() async throws {
         let m = try await model()
         try await m.toggleWatch(code: "033780")

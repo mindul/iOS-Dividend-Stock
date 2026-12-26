@@ -30,7 +30,7 @@ struct StockDetailView: View {
             if watched != nil {
                 Section("관심 메모") {
                     LabeledContent("목표 매수가") {
-                        TextField("없음", text: $target).keyboardType(.numberPad).multilineTextAlignment(.trailing).focused($isFocused)
+                        GroupedNumberField("없음", text: $target, label: "목표 매수가").focused($isFocused)
                     }
                     TextField("메모", text: $memo, axis: .vertical).focused($isFocused)
                     Button("메모 저장", action: saveWatch).disabled(!isTargetValid || !hasChanges)
@@ -88,7 +88,7 @@ struct StockDetailView: View {
         guard var entry = watched?.entry else { return }
         entry.memo = memo
         entry.targetPrice = NumberInput.decimal(target)
-        isFocused = false
+        dismissKeyboard()
         Task { [entry] in do { try await app.saveWatch(entry) } catch { self.error = ErrorText.describe(error) } }
     }
 }

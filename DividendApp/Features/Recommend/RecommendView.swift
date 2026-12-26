@@ -21,10 +21,10 @@ struct RecommendView: View {
                         SyncProgressView(progress: progress) { search?.cancel() }
                     } else {
                         HStack {
-                            Button("초기화") { isFocused = false; run { await model.reset(); await app.reload() } }.buttonStyle(.bordered)
+                            Button("초기화") { dismissKeyboard(); run { await model.reset(); await app.reload() } }.buttonStyle(.bordered)
                             Spacer()
                             if model.isSearching { ProgressView().accessibilityLabel("조회 중") }
-                            Button("조회") { isFocused = false; run { await model.search(); await app.reload() } }.buttonStyle(.borderedProminent).tint(.buttonFill)
+                            Button("조회") { dismissKeyboard(); run { await model.search(); await app.reload() } }.buttonStyle(.borderedProminent).tint(.buttonFill)
                         }
                         .disabled(model.isSearching)
                     }
@@ -72,8 +72,17 @@ struct RecommendView: View {
             HStack {
                 Text("결과 \(output.matches.count.formatted())종목")
                 Spacer()
-                Picker("정렬", selection: $model.sort) { ForEach(RecommendSort.allCases, id: \.self) { Text($0.title).tag($0) } }
-                    .labelsHidden()
+                // 기본 메뉴 선택기는 글자가 크면 두 줄이 되므로 이름표를 직접 그린다.
+                Menu {
+                    Picker("정렬", selection: $model.sort) { ForEach(RecommendSort.allCases, id: \.self) { Text($0.title).tag($0) } }
+                } label: {
+                    HStack(spacing: 4) {
+                        OneLineText(model.sort.title)
+                        Image(systemName: "chevron.up.chevron.down").font(.caption).accessibilityHidden(true)
+                    }
+                }
+                .accessibilityLabel("정렬")
+                .accessibilityValue(model.sort.title)
             }
         } footer: {
             VStack(alignment: .leading, spacing: 4) {
@@ -100,7 +109,9 @@ private struct CriterionField: View {
             HStack {
                 Text(kind.title)
                 Spacer(minLength: 12)
-                TextField("상관없음", text: $text)
+                Group {
+                    if kind == .marketCap { GroupedNumberField("상관없음", text: $text, label: "\(kind.title) \(kind.suffix)") } else { TextField("상관없음", text: $text) }
+                }
                     .keyboardType(kind.allowsDecimal ? .decimalPad : .numberPad)
                     .multilineTextAlignment(.trailing)
                     .focused(focus)
@@ -150,8 +161,8 @@ struct StockResultRow: View {
                         HStack { Text(row.listing.name).font(.headline); Spacer(minLength: 8); yield }
                         VStack(alignment: .leading) { Text(row.listing.name).font(.headline); yield }
                     }
-                    Text([CriterionKind.roe, .per, .pbr].map { "\($0.title) \(Formatting.metric(row.metrics.values[$0] ?? .unavailable, kind: $0))" }.joined(separator: "  "))
-                        .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                    OneLineText([CriterionKind.roe, .per, .pbr].map { "\($0.title) \(Formatting.metric(row.metrics.values[$0] ?? .unavailable, kind: $0))" }.joined(separator: "  "))
+                        .foregroundStyle(.secondary).monospacedDigit()
                 }
                 .accessibilityElement(children: .combine)
             }

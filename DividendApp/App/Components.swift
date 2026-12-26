@@ -207,3 +207,99 @@ struct EditableLink<Destination: View, Label: View>: View {
         if isEditing { label() } else { NavigationLink(destination: destination, label: label) }
     }
 }
+
+/// 자리가 모자라면 글씨를 필요한 만큼만 줄여 한 줄로 보여준다. 손쉬운 사용의 큰 글자에서는 줄이지 않고 줄을 바꾼다.
+struct OneLineText: View {
+    @Environment(\.dynamicTypeSize) private var size
+    private let text: String
+
+    init(_ text: String) { self.text = text }
+
+    var body: some View {
+        Text(text).font(.subheadline)
+            .lineLimit(size.isAccessibilitySize ? nil : 1)
+            .minimumScaleFactor(size.isAccessibilitySize ? 1 : 0.6)
+    }
+}
+
+/// 입력하는 동안 세 자리마다 쉼표를 넣는 숫자 입력칸.
+/// SwiftUI의 TextField는 입력 중에 값을 고치면 빠르게 누른 숫자가 사라져서, 글자가 들어오는 순간 처리하는 UITextField를 쓴다.
+struct GroupedNumberField: UIViewRepresentable {
+    private let placeholder: String
+    private let label: String
+    private let keyboard: UIKeyboardType
+    @Binding private var text: String
+
+    init(_ placeholder: String, text: Binding<String>, label: String, keyboard: UIKeyboardType = .numberPad) {
+        self.placeholder = placeholder
+        self.label = label
+        self.keyboard = keyboard
+        _text = text
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
+
+    func makeUIView(context: Context) -> UITextField {
+        let field = UITextField()
+        field.delegate = context.coordinator
+        field.font = .preferredFont(forTextStyle: .body)
+        field.adjustsFontForContentSizeCategory = true
+        field.textAlignment = .right
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        // SwiftUI의 키보드 도구 막대는 UITextField에 나오지 않는다.
+        let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
+        bar.items = [.flexibleSpace(), UIBarButtonItem(title: "완료", primaryAction: UIAction(title: "완료") { [weak field] _ in field?.resignFirstResponder() })]
+        bar.sizeToFit()
+        field.inputAccessoryView = bar
+        return field
+    }
+
+    func updateUIView(_ field: UITextField, context: Context) {
+        context.coordinator.text = $text
+        field.placeholder = placeholder
+        field.accessibilityLabel = label
+        field.keyboardType = keyboard
+        let grouped = NumberInput.grouped(text)
+        if field.text != grouped { field.text = grouped }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextField, context: Context) -> CGSize? {
+        let ideal = uiView.intrinsicContentSize
+        guard let width = proposal.width, width.isFinite else { return ideal }
+        return CGSize(width: max(width, 0), height: ideal.height)
+    }
+
+    @MainActor final class Coordinator: NSObject, UITextFieldDelegate {
+        var text: Binding<String>
+
+        init(text: Binding<String>) { self.text = text }
+
+        func textField(_ field: UITextField, shouldChangeCharactersIn range: NSRange, replacementString string: String) -> Bool {
+            let old = (field.text ?? "") as NSString
+            var range = range
+            // 쉼표만 지우면 다시 생기므로 그 앞의 숫자를 지운다.
+            if string.isEmpty, range.location > 0, old.substring(with: range) == "," {
+                range = NSRange(location: range.location - 1, length: 2)
+            }
+            var trailing = old.substring(from: range.location + range.length).count { $0 != "," }
+            let new = NumberInput.grouped(old.replacingCharacters(in: range, with: string))
+            field.text = new
+            text.wrappedValue = new
+            // 커서 뒤에 있던 숫자의 개수를 지켜 커서 자리를 맞춘다.
+            var offset = 0
+            for character in new.reversed() where trailing > 0 {
+                offset -= 1
+                if character != "," { trailing -= 1 }
+            }
+            if let position = field.position(from: field.endOfDocument, offset: offset) {
+                field.selectedTextRange = field.textRange(from: position, to: position)
+            }
+            return false
+        }
+    }
+}
+
+/// GroupedNumberField는 FocusState를 따르지 않으므로 키보드를 직접 내린다.
+@MainActor func dismissKeyboard() {
+    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+}
