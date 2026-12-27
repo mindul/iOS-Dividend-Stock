@@ -76,7 +76,8 @@ private struct TotalSection: View {
 
     private var footnote: String {
         let base = "추정은 최근 1년 배당이 그대로 반복된다고 가정한 금액입니다."
-        return summary.payments.contains(where: \.isOutlierAdjusted) ? base + " 일시적으로 컸던 배당은 평소 수준으로 낮췄습니다." : base
+        return base + (summary.payments.contains(where: \.isOutlierAdjusted) ? " 일시적으로 컸던 배당은 평소 수준으로 낮췄습니다." : "")
+            + (summary.payments.contains(where: \.isSwitchAdjusted) ? " 분기배당으로 바꾼 회사의 결산배당은 분기로 나눠 준 만큼 낮췄습니다." : "")
     }
 }
 
@@ -100,6 +101,7 @@ private struct ScheduleSection: View {
                     }
                     .font(.subheadline).foregroundStyle(.secondary)
                     if item.isOutlierAdjusted { Text("일시적 배당 제외").font(.caption).foregroundStyle(.secondary) }
+                    if item.isSwitchAdjusted { Text("분기배당 전환 반영").font(.caption).foregroundStyle(.secondary) }
                     if item.isApproximate { Text("휴장일 미반영").font(.caption).foregroundStyle(.secondary) }
                 }
                 .accessibilityElement(children: .combine)

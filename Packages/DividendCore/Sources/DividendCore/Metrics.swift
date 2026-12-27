@@ -19,9 +19,10 @@ public struct PerShare: Equatable, Codable, Sendable {
 
 public struct StockMetrics: Sendable {
     public let values: [CriterionKind: MetricValue]
-    /// 일시적으로 큰 배당까지 포함한 수익률.
+    /// 금액을 낮추지 않고 최근 1년 배당을 모두 더한 수익률.
     public let reportedYield: Decimal?
     public let hasOutlier: Bool
+    public let hasQuarterlySwitch: Bool
     /// 우선주라서 보통주의 실적을 썼는지 여부.
     public let usesCommonStock: Bool
 }
@@ -49,6 +50,7 @@ public enum MetricsBuilder {
                 .dividendYield: nonZero(yield(trailing.normalized)),
                 .marketCap: nonZero(marketCap),
             ],
-            reportedYield: yield(trailing.reported), hasOutlier: trailing.hasOutlier, usesCommonStock: usesCommonStock)
+            reportedYield: yield(trailing.reported), hasOutlier: trailing.hasOutlier, hasQuarterlySwitch: trailing.hasQuarterlySwitch,
+            usesCommonStock: usesCommonStock)
     }
 }

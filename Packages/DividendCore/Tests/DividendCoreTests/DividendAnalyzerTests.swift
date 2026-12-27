@@ -46,4 +46,34 @@ import Testing
         let r = [Samples.record("1", "20260630", "분기", 1000, "20260801"), Samples.record("1", "20260331", "분기", 100, "20260501")]
         #expect(!DividendAnalyzer.trailing(r, asOf: d).hasOutlier)
     }
+
+    // 분기배당 전환
+    @Test func switchToQuarterlyIsNotCountedTwice() {
+        #expect(DividendAnalyzer.trailing(Samples.switched, asOf: d) == TrailingDividend(reported: 4200, normalized: 2400, hasOutlier: false, hasQuarterlySwitch: true))
+    }
+    /// 분기배당이 하나씩 지급되는 동안에도 1년 총액은 그대로다.
+    @Test(arguments: ["20260701", "20260901", "20261226"]) func totalStaysLevelDuringTheSwitch(asOf: String) {
+        #expect(DividendAnalyzer.trailing(Samples.switched, asOf: DayDate(parsing: asOf)!).normalized == 2400)
+    }
+    @Test func missingPayDatesDoNotHideTheSwitch() {
+        let r = Samples.switched.map { DividendRecord(code: $0.code, recordDate: $0.recordDate, kind: $0.kind, amount: $0.amount, payDate: nil) }
+        #expect(DividendAnalyzer.trailing(r, asOf: d).normalized == 2400)
+    }
+    /// 결산배당이 여전히 큰 회사는 나눠 준 만큼만 뺀다.
+    @Test func smallQuartersReduceTheSettlementOnlyByTheirSum() {
+        let r = Samples.switched.map { DividendRecord(code: $0.code, recordDate: $0.recordDate, kind: $0.kind, amount: $0.kind == .interim ? 100 : $0.amount, payDate: $0.payDate) }
+        #expect(DividendAnalyzer.trailing(r, asOf: d).normalized == 2400)
+    }
+    @Test func raisedQuartersKeepAtLeastOneQuarter() {
+        let r = Samples.switched.map { DividendRecord(code: $0.code, recordDate: $0.recordDate, kind: $0.kind, amount: $0.kind == .interim ? 800 : $0.amount, payDate: $0.payDate) }
+        #expect(DividendAnalyzer.trailing(r, asOf: d).normalized == 3200)
+    }
+    @Test func oneNewInterimIsNotASwitch() {
+        let r = Samples.switched.filter { $0.kind == .settlement || $0.recordDate == DayDate(parsing: "20260630")! }
+        #expect(DividendAnalyzer.trailing(r, asOf: d) == TrailingDividend(reported: 3000, normalized: 3000, hasOutlier: false))
+    }
+    @Test func usualQuarterlyPayerIsNotASwitch() {
+        #expect(!DividendAnalyzer.trailing(Samples.samsungPref, asOf: d).hasQuarterlySwitch)
+        #expect(!DividendAnalyzer.trailing(Samples.ktng, asOf: d).hasQuarterlySwitch)
+    }
 }

@@ -11,6 +11,8 @@ public struct ExpectedPayment: Hashable, Sendable {
     public let net: Decimal
     public let isEstimated: Bool
     public let isOutlierAdjusted: Bool
+    /// 분기배당으로 바꾼 회사라 결산배당을 낮춘 추정.
+    public let isSwitchAdjusted: Bool
 }
 
 public struct ForecastSummary: Sendable {
@@ -45,9 +47,9 @@ public enum DividendForecaster {
         let end = asOf.adding(days: 365)
         let announced = records.filter { $0.amount > 0 }
 
-        func payment(_ record: DividendRecord, perShare: Decimal, isEstimated: Bool, isAdjusted: Bool) throws -> ExpectedPayment? {
+        func payment(_ record: DividendRecord, perShare: Decimal, usual: UsualDividend? = nil) throws -> ExpectedPayment? {
             try Self.payment(
-                record, perShare: perShare, isEstimated: isEstimated, isAdjusted: isAdjusted,
+                record, perShare: perShare, usual: usual,
                 trades: trades, asOf: asOf, taxRate: taxRate, calendar: calendar)
         }
 
@@ -56,16 +58,16 @@ public enum DividendForecaster {
             return DividendAnalyzer.isPending(record, asOf: asOf)
         }
         var payments = try upcoming.compactMap {
-            try payment($0, perShare: $0.amount, isEstimated: false, isAdjusted: false)
+            try payment($0, perShare: $0.amount)
         }
 
         let replaced = replacedSources(in: announced)
         for source in DividendAnalyzer.trailingRecords(records, asOf: asOf) where !replaced.contains(source) {
-            let amount = DividendAnalyzer.normalizedAmount(of: source, in: records)
+            let usual = DividendAnalyzer.usualDividend(of: source, in: records, counting: announced)
             let projected = DividendRecord(
                 code: source.code, recordDate: source.recordDate.addingYears(1), kind: source.kind,
-                amount: amount, payDate: source.payDate?.addingYears(1))
-            if let estimate = try payment(projected, perShare: amount, isEstimated: true, isAdjusted: amount != source.amount) {
+                amount: usual.amount, payDate: source.payDate?.addingYears(1))
+            if let estimate = try payment(projected, perShare: usual.amount, usual: usual) {
                 payments.append(estimate)
             }
         }
@@ -80,12 +82,13 @@ public enum DividendForecaster {
         return ForecastSummary(payments: try records
             .filter { $0.amount > 0 && !DividendAnalyzer.isPending($0, asOf: asOf) && $0.referenceDate >= start && $0.referenceDate < asOf }
             .compactMap {
-                try payment($0, perShare: $0.amount, isEstimated: false, isAdjusted: false, trades: trades, asOf: asOf, taxRate: taxRate, calendar: calendar)
+                try payment($0, perShare: $0.amount, trades: trades, asOf: asOf, taxRate: taxRate, calendar: calendar)
             })
     }
 
+    /// `usual`은 추정일 때만 준다.
     private static func payment(
-        _ record: DividendRecord, perShare: Decimal, isEstimated: Bool, isAdjusted: Bool,
+        _ record: DividendRecord, perShare: Decimal, usual: UsualDividend? = nil,
         trades: [TradeEntry], asOf: DayDate, taxRate: Decimal, calendar: TradingCalendar
     ) throws -> ExpectedPayment? {
         let lastBuy = calendar.lastBuyDate(recordDate: record.recordDate)
@@ -95,7 +98,7 @@ public enum DividendForecaster {
         return ExpectedPayment(
             code: record.code, recordDate: record.recordDate, kind: record.kind, payDate: record.payDate, perShare: perShare,
             quantity: quantity, gross: gross, net: afterTax(gross, rate: taxRate),
-            isEstimated: isEstimated, isOutlierAdjusted: isAdjusted)
+            isEstimated: usual != nil, isOutlierAdjusted: usual?.isOutlier ?? false, isSwitchAdjusted: usual?.isQuarterlySwitch ?? false)
     }
 
     /// 1년 뒤 회차가 이미 발표된 배당을 찾는다.

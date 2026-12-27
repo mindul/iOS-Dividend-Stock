@@ -71,6 +71,9 @@ struct StockDetailView: View {
         if current.metrics.hasOutlier, let yield = current.metrics.reportedYield {
             lines.append("일시적으로 큰 배당이 있어 평소 수준으로 계산했습니다. 포함하면 \(Formatting.percent(yield))")
         }
+        if current.metrics.hasQuarterlySwitch, let yield = current.metrics.reportedYield {
+            lines.append("분기배당으로 바꾼 회사라 예전 결산배당을 낮춰 계산했습니다. 모두 더하면 \(Formatting.percent(yield))")
+        }
         return lines.joined(separator: "\n")
     }
 

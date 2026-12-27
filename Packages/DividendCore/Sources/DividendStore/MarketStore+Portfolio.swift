@@ -53,6 +53,8 @@ public struct ScheduleItem: Identifiable, Hashable, Sendable {
     public let isAmountKnown, isEstimated: Bool
     /// 일시적으로 컸던 배당을 평소 수준으로 낮춘 추정.
     public let isOutlierAdjusted: Bool
+    /// 분기배당으로 바꾼 회사라 결산배당을 낮춘 추정.
+    public let isSwitchAdjusted: Bool
     /// 휴장일 목록이 없는 연도라 날짜가 다를 수 있다.
     public let isApproximate: Bool
     /// 같은 날 지급되는 배당을 구분한다. 매수일 항목은 nil.
@@ -147,7 +149,8 @@ extension MarketStore {
                 guard let date = payment.payDate else { continue }
                 schedule.insert(ScheduleItem(
                     code: code, name: name, kind: .payment, date: date, net: payment.net,
-                    isAmountKnown: true, isEstimated: payment.isEstimated, isOutlierAdjusted: payment.isOutlierAdjusted, isApproximate: false,
+                    isAmountKnown: true, isEstimated: payment.isEstimated, isOutlierAdjusted: payment.isOutlierAdjusted,
+                    isSwitchAdjusted: payment.isSwitchAdjusted, isApproximate: false,
                     source: DividendKey(recordDate: payment.recordDate, kind: payment.kind)))
             }
             // 다 팔고 관심에도 없는 종목은 매수일을 알릴 필요가 없다.
@@ -158,7 +161,7 @@ extension MarketStore {
                 guard date >= asOf else { continue }
                 schedule.insert(ScheduleItem(
                     code: code, name: name, kind: .lastBuy, date: date, net: nil, isAmountKnown: sameDay.contains { $0.amount > 0 },
-                    isEstimated: false, isOutlierAdjusted: false, isApproximate: calendar.isApproximate(recordDate), source: nil))
+                    isEstimated: false, isOutlierAdjusted: false, isSwitchAdjusted: false, isApproximate: calendar.isApproximate(recordDate), source: nil))
             }
         }
         let summary = ForecastSummary(payments: payments)

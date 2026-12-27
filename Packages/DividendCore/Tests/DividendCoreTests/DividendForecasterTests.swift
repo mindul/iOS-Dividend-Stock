@@ -68,4 +68,21 @@ import Testing
         let f = try forecast([Samples.record("1", "20261130", "결산", 333, "20270105")], quantity: 1)
         #expect(f.confirmedNet == 281)
     }
+    @Test func forecastAfterSwitchKeepsTheYearlyTotal() throws {
+        let f = try forecast(Samples.switched)
+        #expect(f.payments.map(\.perShare) == [600, 600, 600, 600])
+        #expect(f.payments.map(\.isSwitchAdjusted) == [true, false, false, false])
+        #expect(!f.payments.contains { $0.isOutlierAdjusted })
+    }
+    /// 아직 지급되지 않은 분기배당이 있어도 예상 총액은 그대로다.
+    @Test func forecastDuringSwitchKeepsTheYearlyTotal() throws {
+        let f = try forecast(Samples.switched, asOf: "20261015")
+        let total = f.payments.reduce(Decimal(0)) { $0 + $1.perShare }
+        #expect(total == 2400)
+    }
+    @Test func announcedSettlementReplacesTheReducedEstimate() throws {
+        let f = try forecast(Samples.switched.filter { $0.amount > 0 } + [Samples.record("037710", "20261231", "결산", 700, "20270420")], asOf: "20270215")
+        #expect(f.payments.filter { $0.kind == .settlement }.map(\.perShare) == [700])
+        #expect(!f.payments.contains { $0.isSwitchAdjusted })
+    }
 }
