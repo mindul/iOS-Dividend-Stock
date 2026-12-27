@@ -158,18 +158,24 @@ struct EditableList: ViewModifier {
                 let isAll = selected == codes
                 Button(isAll ? "전체 해제" : "전체 선택") { editing.selection = isAll ? [] : codes }
             }
+            // 도구 막대에 따로 넣으면 버튼이 양 끝으로 밀린다. 한 묶음으로 두고 선 양쪽의 같은 너비 안에서 가운데에 놓는다.
             ToolbarItem(placement: .topBarTrailing) {
-                Button("삭제", systemImage: "trash", role: .destructive) { editing.isConfirming = true }
+                HStack(spacing: 0) {
+                    Button(role: .destructive) { editing.isConfirming = true } label: {
+                        Image(systemName: "trash").frame(width: 56, height: 44).contentShape(.rect)
+                    }
+                    .accessibilityLabel("삭제")
                     .disabled(selected.isEmpty)
                     .confirmationDialog(question, isPresented: $editing.isConfirming, titleVisibility: .visible) {
                         Button("\(selected.count)개 삭제", role: .destructive, action: deleteSelected)
                     } message: {
                         Text(warning)
                     }
+                    Rectangle().fill(.secondary).frame(width: 1, height: 22).accessibilityHidden(true)
+                    Button(action: finish) { Text("완료").frame(width: 56, height: 44).contentShape(.rect) }
+                }
+                .buttonStyle(.plain)
             }
-            // 삭제를 누르려다 완료를, 또는 그 반대를 누르지 않도록 둘 사이를 선으로 나눈다. 도구 막대의 Divider는 가로로 그려진다.
-            ToolbarItem(placement: .topBarTrailing) { Rectangle().fill(.secondary).frame(width: 1, height: 22).accessibilityHidden(true) }
-            ToolbarItem(placement: .topBarTrailing) { Button("완료", action: finish) }
         } else {
             if !codes.isEmpty {
                 ToolbarItem(placement: .topBarLeading) {
