@@ -9,8 +9,6 @@ struct WelcomeView: View {
     @State private var puppyShown = false
     @State private var textShown = false
 
-    /// 강아지 그림의 배경색. 그림의 경계가 보이지 않도록 똑같이 맞춘다.
-    private static let mint = Color(red: 190 / 255, green: 232 / 255, blue: 211 / 255)
     private static let hill = Color(red: 0.09, green: 0.44, blue: 0.31)
 
     var body: some View {
@@ -18,7 +16,8 @@ struct WelcomeView: View {
             let hillHeight = screen.size.height * 0.42
             let puppySize = min(screen.size.width * 0.72, screen.size.height * 0.4)
             ZStack(alignment: .bottom) {
-                Self.mint
+                // 강아지 그림의 배경색과 똑같아야 경계가 보이지 않는다. iOS 시작 화면도 이 색을 쓴다.
+                Color(.welcomeMint)
                 // 그림 아래쪽은 몸이 잘려 있어 언덕 뒤에 숨긴다.
                 Image(.puppy).resizable().scaledToFit().frame(width: puppySize)
                     .offset(y: puppyShown || reduceMotion ? 0 : puppySize)
@@ -65,6 +64,6 @@ struct WelcomeView: View {
         #if DEBUG
         if ProcessInfo.processInfo.arguments.contains("-demo") { return UserDefaults.standard.double(forKey: "welcome") }
         #endif
-        return 2
+        return 3
     }
 }
