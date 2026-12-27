@@ -18,7 +18,7 @@ struct RecommendView: View {
                         CriterionField(kind: kind, text: text(kind), error: model.errors[kind], focus: $isFocused)
                     }
                     if let progress = model.progress {
-                        SyncProgressView(progress: progress) { search?.cancel() }
+                        SyncProgressView(progress: progress, steps: app.hasDARTKey ? 4 : 3) { search?.cancel() }
                     } else {
                         HStack {
                             Button("초기화") { dismissKeyboard(); run { await model.reset(); await app.reload() } }.buttonStyle(.bordered)
@@ -52,7 +52,7 @@ struct RecommendView: View {
                 Button("받기") { run { await model.search(allowsDownload: true); await app.reload() } }
                 Button("취소", role: .cancel) {}
             } message: {
-                Text("약 7분 걸리며 앱을 열어 두어야 합니다. 중간에 멈춰도 다음에 이어서 받습니다.")
+                Text("\(app.hasDARTKey ? "15분 넘게" : "약 7분") 걸리며 앱을 열어 두어야 합니다. 중간에 멈춰도 다음에 이어서 받습니다.")
             }
         }
     }
@@ -125,6 +125,7 @@ private struct CriterionField: View {
 
 private struct SyncProgressView: View {
     let progress: SyncProgress
+    let steps: Int
     let stop: () -> Void
 
     var body: some View {
@@ -142,9 +143,10 @@ private struct SyncProgressView: View {
 
     private var title: String {
         switch progress.phase {
-        case .listings: "1/3 종목 목록"
-        case .dividends: "2/3 배당"
-        case .perShare: "3/3 실적"
+        case .listings: "1/\(steps) 종목 목록"
+        case .dividends: "2/\(steps) 배당"
+        case .perShare: "3/\(steps) 실적"
+        case .financials: "4/\(steps) DART 실적"
         case .done: "마무리"
         }
     }

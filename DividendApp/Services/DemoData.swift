@@ -10,12 +10,15 @@ enum DemoData {
         if !ProcessInfo.processInfo.arguments.contains("-nokey") {
             try vault.save(KISCredentials(appKey: "demo", appSecret: "demo")!)
         }
+        let dartVault = DARTKeyVault(store: secrets)
+        try dartVault.save(String(repeating: "0", count: 40))
         let suite = "demo"
         let defaults = UserDefaults(suiteName: suite)!
         defaults.removePersistentDomain(forName: suite)
         return try AppServices.assemble(
             store: MarketStore(modelContainer: try MarketStore.makeContainer(inMemory: true)), directory: provider, quotes: provider,
-            dividends: provider, fundamentals: provider, vault: vault, tokens: KISTokenProvider(vault: vault, store: secrets, transport: Refusing()), defaults: defaults)
+            dividends: provider, financials: provider,
+            dart: DARTClient(vault: dartVault, transport: Refusing(), limiter: RateLimiter(perSecond: 8, maxConcurrent: 1)), dartVault: dartVault, vault: vault, tokens: KISTokenProvider(vault: vault, store: secrets, transport: Refusing()), defaults: defaults)
     }
 
     private struct Refusing: HTTPTransport {
@@ -32,7 +35,7 @@ enum DemoData {
         func delete(_ key: String) throws { lock.withLock { values[key] = nil } }
     }
 
-    private struct Provider: StockDirectory, QuoteProvider, DividendProvider, FundamentalsProvider {
+    private struct Provider: StockDirectory, QuoteProvider, DividendProvider, FinancialsProvider {
         struct Item {
             let name: String, price: Decimal, eps: Decimal, bps: Decimal, roe: Decimal?, cap: Decimal
             var group = "ST", common: String?
@@ -61,16 +64,18 @@ enum DemoData {
             Self.items.map { code, item in
                 StockListing(
                     code: code, name: item.name, market: .kospi, group: item.group, isPreferred: item.common != nil, isSuspended: false,
-                    commonCode: item.common, basePrice: item.price, roe: item.roe, fiscalMonth: item.roe == nil ? nil : "202609", marketCap: item.cap)
+                    commonCode: item.common, basePrice: item.price, roe: item.roe, fiscalMonth: item.roe == nil ? nil : "202609", settlementMonth: 12, marketCap: item.cap)
             }
         }
         func quote(code: String) async throws -> Quote {
             guard let item = Self.items[code] else { throw KISError.malformedResponse }
             return Quote(code: code, price: item.price, perShare: PerShare(eps: item.eps, bps: item.bps), fetchedAt: Date())
         }
-        func fundamentals(code: String) async throws -> Fundamentals {
-            guard code == "037710" else { throw URLError(.resourceUnavailable) }
-            return Fundamentals(roe: Decimal(string: "5.89"), roeMonth: "202609", eps: 6488, bps: 114_485, perShareMonth: "202609")
+        var isReady: Bool { true }
+        /// 네이버 증권의 값에 맞춰 만든 예시.
+        func financials(code: String, asOf: DayDate) async throws -> Financials? {
+            guard code == "037710" else { return nil }
+            return Financials(netIncome: 50_700_000_000, equity: 877_000_000_000, previousEquity: 844_600_000_000, month: "202609")
         }
         func dividends(code: String, from: DayDate, to: DayDate) async throws -> [DividendRecord] {
             (Self.items[code]?.dividends ?? []).map {

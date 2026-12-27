@@ -9,6 +9,8 @@ public struct ScreenRow: Identifiable, Sendable {
     public let price: Decimal
     /// ROE 실적 기준년월. 우선주는 보통주의 값이다.
     public let roeFiscalMonth: String?
+    /// ROE, PER, PBR에 쓴 DART 실적의 기준년월. 증권사 값을 썼으면 nil.
+    public let dartMonth: String?
     public let metrics: StockMetrics
 }
 
@@ -29,7 +31,7 @@ public actor MarketStore {
     public static func makeContainer(inMemory: Bool = false) throws -> ModelContainer {
         let schema = Schema([
             StockEntity.self, DividendEntity.self, QuoteEntity.self, TradeEntity.self,
-            WatchItemEntity.self, CriteriaEntity.self, SyncStateEntity.self,
+            WatchItemEntity.self, CriteriaEntity.self, SyncStateEntity.self, FinancialsEntity.self,
         ])
         return try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory))
     }
@@ -177,6 +179,37 @@ public actor MarketStore {
         try modelContext.save()
     }
 
+    // MARK: 실적
+
+    func apply(financialsBatch: [String: Financials?], fetchedAt: Date) throws {
+        for (code, value) in financialsBatch {
+            let entity = try financialsEntity(code) ?? FinancialsEntity(code: code, fetchedAt: fetchedAt)
+            if entity.modelContext == nil { modelContext.insert(entity) }
+            // 새 보고서를 읽지 못했을 때 이전 실적을 지우지 않는다.
+            if let value { entity.financials = value }
+            entity.fetchedAt = fetchedAt
+        }
+        try modelContext.save()
+    }
+
+    private func financialsEntity(_ code: String) throws -> FinancialsEntity? {
+        try modelContext.fetch(FetchDescriptor<FinancialsEntity>(predicate: #Predicate { $0.code == code })).first
+    }
+
+    /// 보통주 실적을 우선주까지 더한 시가총액에 맞춰 주당 값으로 바꾼다.
+    private static func reported(_ financials: Financials?, base: StockEntity?, totalMarketCap: Decimal) -> Reported? {
+        guard let financials, let base, base.settlementMonth == 12,
+              let perShare = financials.perShare(price: base.basePrice, totalMarketCap: totalMarketCap * 100_000_000) else { return nil }
+        return Reported(perShare: perShare, roe: financials.roe, month: financials.month)
+    }
+
+    private struct Reported { let perShare: PerShare, roe: Decimal?, month: String }
+
+    /// 결산월이 없는 이전 버전의 종목 목록인지 여부.
+    func lacksSettlementMonths() throws -> Bool {
+        try modelContext.fetchCount(FetchDescriptor<StockEntity>(predicate: #Predicate { $0.settlementMonth != nil })) == 0
+    }
+
     // MARK: 거래
 
     /// 같은 id가 있으면 고친다. 보유 수량이 음수가 되는 변경은 거부한다.
@@ -287,19 +320,30 @@ public actor MarketStore {
         let base = try listing.commonCode.map(stock) ?? entity
         let perShare = try self.quote(code: listing.commonCode ?? code)?.perShare ?? Self.perShare(base)
         let price = entity?.isListed == true ? quote?.price ?? listing.basePrice : 0
+        var reported: Reported?
+        if let base, let financials = try financialsEntity(base.code)?.financials {
+            let common: String? = base.code
+            let preferred = try modelContext.fetch(FetchDescriptor<StockEntity>(predicate: #Predicate { $0.commonCode == common && $0.isListed }))
+            reported = Self.reported(financials, base: base, totalMarketCap: preferred.reduce(base.marketCap) { $0 + $1.marketCap })
+        }
         return row(
-            listing, base: base, price: price, perShare: perShare, marketCap: quote?.marketCap,
+            listing, base: base, price: price, perShare: perShare, reported: reported, marketCap: quote?.marketCap,
             dividends: try dividendRecords(code: code), asOf: asOf)
     }
 
     /// 전체 시장에서 최근 1년 안에 배당한 종목을 조건으로 거른다.
     public func screen(_ criteria: ScreenCriteria, asOf: DayDate) throws -> ScreenOutput {
         let stocks = Dictionary(uniqueKeysWithValues: try all(StockEntity.self).map { ($0.code, $0) })
+        let financials = Dictionary(uniqueKeysWithValues: try all(FinancialsEntity.self).map { ($0.code, $0.financials) })
+        var caps: [String: Decimal] = [:]
+        for stock in stocks.values where stock.isListed { caps[stock.commonCode ?? stock.code, default: 0] += stock.marketCap }
         var matches: [ScreenRow] = [], unavailable: [ScreenRow] = []
         for (code, records) in try recentPayers(asOf: asOf, stocks: stocks) {
             guard let entity = stocks[code] else { continue }
             let base = entity.commonCode.map { stocks[$0] } ?? entity
-            let row = row(entity.listing, base: base, price: entity.basePrice, perShare: Self.perShare(base), dividends: records, asOf: asOf)
+            let reported = base.flatMap { Self.reported(financials[$0.code] ?? nil, base: $0, totalMarketCap: caps[$0.code] ?? 0) }
+            let row = row(
+                entity.listing, base: base, price: entity.basePrice, perShare: Self.perShare(base), reported: reported, dividends: records, asOf: asOf)
             switch criteria.evaluate(row.metrics).overall {
             case .pass: matches.append(row)
             case .unavailable: unavailable.append(row)
@@ -310,13 +354,13 @@ public actor MarketStore {
     }
 
     private func row(
-        _ listing: StockListing, base: StockEntity?, price: Decimal, perShare: PerShare?, marketCap: Decimal? = nil,
+        _ listing: StockListing, base: StockEntity?, price: Decimal, perShare: PerShare?, reported: Reported?, marketCap: Decimal? = nil,
         dividends: [DividendRecord], asOf: DayDate
     ) -> ScreenRow {
         ScreenRow(
-            listing: listing, price: price, roeFiscalMonth: base?.fiscalMonth,
+            listing: listing, price: price, roeFiscalMonth: base?.fiscalMonth, dartMonth: reported?.month,
             metrics: MetricsBuilder.make(
-                price: price, roe: base?.roe, perShare: perShare, marketCap: marketCap ?? listing.marketCap,
+                price: price, roe: reported.map(\.roe) ?? base?.roe, perShare: reported?.perShare ?? perShare, marketCap: marketCap ?? listing.marketCap,
                 trailing: DividendAnalyzer.trailing(dividends, asOf: asOf), usesCommonStock: listing.commonCode != nil))
     }
 
@@ -339,8 +383,10 @@ public actor MarketStore {
         try all(StockEntity.self).filter { $0.isListed && $0.listing.isScreenable }.compactMap(\.dividendsFetchedAt).min()
     }
 
-    func outdatedCount(before cutoff: Date, asOf: DayDate) throws -> Int {
-        Set(try codesNeedingDividends(before: cutoff) + codesNeedingPerShare(before: cutoff, asOf: asOf)).count
+    func outdatedCount(before cutoff: Date, asOf: DayDate, financialsRetryBefore: Date?) throws -> Int {
+        var codes = Set(try codesNeedingDividends(before: cutoff) + codesNeedingPerShare(before: cutoff, asOf: asOf))
+        if let financialsRetryBefore { codes.formUnion(try codesNeedingFinancials(retryBefore: financialsRetryBefore, asOf: asOf)) }
+        return codes.count
     }
 
     func codesNeedingDividends(before cutoff: Date) throws -> [String] {
@@ -354,6 +400,18 @@ public actor MarketStore {
         let stocks = Dictionary(uniqueKeysWithValues: try all(StockEntity.self).map { ($0.code, $0) })
         let codes = Set(try recentPayers(asOf: asOf, stocks: stocks).keys.map { stocks[$0]?.commonCode ?? $0 })
         return codes.filter { code in stocks[code].map { ($0.perShareFetchedAt ?? .distantPast) < cutoff } ?? false }.sorted()
+    }
+
+    /// 배당한 종목 중 새 보고서가 나왔을 회사. 받아 보니 아직 없던 회사는 `retryBefore`가 지나야 다시 묻는다.
+    func codesNeedingFinancials(retryBefore: Date, asOf: DayDate) throws -> [String] {
+        let stocks = Dictionary(uniqueKeysWithValues: try all(StockEntity.self).map { ($0.code, $0) })
+        let known = Dictionary(uniqueKeysWithValues: try all(FinancialsEntity.self).map { ($0.code, $0) })
+        let expected = DARTPeriod.expected(asOf: asOf).month
+        return Set(try recentPayers(asOf: asOf, stocks: stocks).keys.map { stocks[$0]?.commonCode ?? $0 }).filter { code in
+            guard stocks[code]?.settlementMonth == 12 else { return false }
+            guard let entity = known[code] else { return true }
+            return (entity.month ?? "") < expected && entity.fetchedAt < retryBefore
+        }.sorted()
     }
 
     // MARK: 도우미

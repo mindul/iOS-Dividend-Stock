@@ -379,17 +379,40 @@ final class StateTests: DemoTestCase {
         XCTAssertTrue(app.tabBars.buttons["배당"].isHittable)
     }
 
-    func testMissingMetricsAreFilledFromNaver() {
+    func testDARTFillsMissingMetrics() {
         let app = launch("-tab", "recommend")
         XCTAssertTrue(app.buttons["조회"].waitForExistence(timeout: 10))
         app.buttons["조회"].tap()
         if app.alerts.buttons["받기"].waitForExistence(timeout: 5) { app.alerts.buttons["받기"].tap() }
-        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS '광주신세계' AND label CONTAINS 'PER'")).firstMatch
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS '광주신세계' AND label CONTAINS 'PER 5.3'")).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         row.tap()
         XCTAssertTrue(app.staticTexts["ROE, 5.8%"].waitForExistence(timeout: 10))
-        for text in ["PER, 5.5", "PBR, 0.31"] { XCTAssertTrue(app.staticTexts[text].exists, text) }
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'ROE는 네이버 증권 값 (2026년 9월 실적)'")).firstMatch.exists)
-        shoot(app, "27-naver-filled")
+        for text in ["PER, 5.3", "PBR, 0.31"] { XCTAssertTrue(app.staticTexts[text].exists, text) }
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'ROE·PER·PBR은 DART 2026년 9월까지 1년 실적 기준'")).firstMatch.exists)
+        shoot(app, "27-dart-filled")
+    }
+
+    func testDARTKeySection() {
+        let app = launch("-tab", "settings")
+        XCTAssertTrue(app.staticTexts["DART 연결됨"].waitForExistence(timeout: 10))
+        let change = app.buttons["DART 키 바꾸기"]
+        XCTAssertFalse(change.isEnabled)
+        // 시뮬레이터는 보안 입력칸에 글자를 이어서 넣지 못한다. 실제로 쓰는 방법인 붙여넣기로 확인한다.
+        UIPasteboard.general.string = String(repeating: "a", count: 40)
+        let field = app.secureTextFields["DART 인증키"]
+        field.tap()
+        let paste = app.menuItems.matching(NSPredicate(format: "label IN {'붙여넣기', 'Paste'}")).firstMatch
+        if !paste.waitForExistence(timeout: 2) { field.press(forDuration: 1.2) }
+        XCTAssertTrue(paste.waitForExistence(timeout: 5))
+        paste.tap()
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: change)
+        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 5), .completed)
+        closeKeyboard(app)
+        change.tap()
+        // 예시 데이터는 접속을 거부하므로 이전 키가 남고 이유가 보여야 한다.
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '데이터를 받지 못했습니다'")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["DART 연결됨"].exists)
+        shoot(app, "28-dart-settings")
     }
 }

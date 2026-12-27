@@ -10,7 +10,7 @@ import Testing
     @Test func ktng() throws {
         let s = try #require(try listings(.kospi)["033780"])
         #expect(s.name == "KT&G" && s.roe == Decimal(string: "12.13") && s.fiscalMonth == "202609")
-        #expect(s.basePrice == 162600 && s.marketCap == 168795)
+        #expect(s.basePrice == 162600 && s.settlementMonth == 12 && s.marketCap == 168795)
         #expect(!s.isPreferred && s.commonCode == nil && s.isScreenable)
     }
     @Test func preferredSharesPointToCommon() throws {
@@ -32,7 +32,7 @@ import Testing
     }
     @Test func kosdaqUsesItsOwnLayout() throws {
         let s = try #require(try listings(.kosdaq)["035900"])
-        #expect(s.name == "JYP Ent." && s.roe == 17 && s.marketCap == 16735 && s.basePrice == 47100)
+        #expect(s.name == "JYP Ent." && s.roe == 17 && s.marketCap == 16735 && s.settlementMonth == 12 && s.basePrice == 47100)
     }
     @Test func nameCutInsideACharacterIsKept() throws {
         let data = try ZipReader.firstEntry(fixture("kospi_sample.mst.zip"))

@@ -128,7 +128,9 @@ public final class RecommendModel {
             let report = try await sync.run(force: force) { [weak self] value in
                 Task { @MainActor in if self?.progress != nil { self?.progress = value } }
             }
-            if !report.failedCodes.isEmpty {
+            if let error = report.financialsError {
+                message = "실적을 받다가 멈췄습니다. \(ErrorText.describe(error))"
+            } else if !report.failedCodes.isEmpty {
                 message = "\(report.failedCodes.count)개 종목은 받지 못했습니다. 이어서 받기를 누르면 그 종목만 다시 받습니다."
             } else if let error = report.listingError {
                 message = ErrorText.describe(error)

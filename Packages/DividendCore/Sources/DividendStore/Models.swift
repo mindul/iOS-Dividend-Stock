@@ -21,6 +21,7 @@ import SwiftData
     var eps: Decimal?
     var bps: Decimal?
     var perShareFetchedAt: Date?
+    var settlementMonth: Int?
 
     init(_ listing: StockListing) {
         code = listing.code
@@ -33,6 +34,7 @@ import SwiftData
         basePrice = listing.basePrice
         roe = listing.roe
         fiscalMonth = listing.fiscalMonth
+        settlementMonth = listing.settlementMonth
         marketCap = listing.marketCap
     }
 
@@ -46,6 +48,7 @@ import SwiftData
         basePrice = listing.basePrice
         roe = listing.roe
         fiscalMonth = listing.fiscalMonth
+        settlementMonth = listing.settlementMonth
         marketCap = listing.marketCap
         isListed = true
     }
@@ -53,7 +56,36 @@ import SwiftData
     var listing: StockListing {
         StockListing(
             code: code, name: name, market: Market(rawValue: market) ?? .kospi, group: group, isPreferred: isPreferred,
-            isSuspended: isSuspended, commonCode: commonCode, basePrice: basePrice, roe: roe, fiscalMonth: fiscalMonth, marketCap: marketCap)
+            isSuspended: isSuspended, commonCode: commonCode, basePrice: basePrice, roe: roe, fiscalMonth: fiscalMonth,
+            settlementMonth: settlementMonth, marketCap: marketCap)
+    }
+}
+
+/// DART에서 받은 최근 1년 실적. 자료가 없는 종목도 다시 묻지 않도록 받은 시각을 남긴다.
+@Model final class FinancialsEntity {
+    @Attribute(.unique) var code: String
+    var netIncome: Decimal?
+    var equity: Decimal?
+    var previousEquity: Decimal?
+    var month: String?
+    var fetchedAt: Date
+
+    init(code: String, fetchedAt: Date) {
+        self.code = code
+        self.fetchedAt = fetchedAt
+    }
+
+    var financials: Financials? {
+        get {
+            guard let netIncome, let equity, let month else { return nil }
+            return Financials(netIncome: netIncome, equity: equity, previousEquity: previousEquity, month: month)
+        }
+        set {
+            netIncome = newValue?.netIncome
+            equity = newValue?.equity
+            previousEquity = newValue?.previousEquity
+            month = newValue?.month
+        }
     }
 }
 

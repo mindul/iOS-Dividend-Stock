@@ -9,6 +9,12 @@ public enum ErrorText {
         case KISError.rateLimited: "요청이 많아 잠시 막혔습니다. 1분 뒤 다시 시도하세요."
         case KISError.malformedResponse: "한국투자증권 응답을 읽지 못했습니다."
         case KISError.api(let code, let message): "한국투자증권 오류: \(message) (\(code))"
+        case DARTError.missingKey: "설정에서 DART 인증키를 입력하세요."
+        case DARTError.invalidKey: "DART 인증키가 올바르지 않습니다. 발급 직후라면 잠시 뒤 다시 시도하세요."
+        case DARTError.rateLimited: "DART의 하루 요청 한도를 넘었습니다. 내일 이어서 받으세요."
+        case DARTError.unavailable: "DART가 점검 중입니다. 잠시 뒤 다시 시도하세요."
+        case DARTError.malformedResponse: "DART 응답을 읽지 못했습니다."
+        case DARTError.api(let code): "DART 오류 (\(code))"
         case PositionError.oversold(let day): "\(Formatting.day(day)) 매도 수량이 보유 수량보다 많아집니다."
         case PositionError.invalidQuantity: "수량은 1주 이상이어야 합니다."
         case PositionError.invalidPrice: "단가는 0원 이상이어야 합니다."
@@ -43,6 +49,7 @@ extension URLError {
 func stopsEverything(_ error: any Error) -> Bool {
     switch error {
     case KISError.missingCredentials, KISError.invalidCredentials, KISError.rateLimited: true
+    case DARTError.missingKey, DARTError.invalidKey, DARTError.rateLimited, DARTError.unavailable: true
     case let error as URLError: error.isConnectionProblem
     default: false
     }

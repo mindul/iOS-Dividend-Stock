@@ -13,6 +13,7 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 CredentialSection(focus: $isFocused)
+                DARTSection(focus: $isFocused)
                 Section {
                     LabeledContent("배당소득세율") {
                         HStack {

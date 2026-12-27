@@ -36,6 +36,7 @@ public final class AppModel {
     public private(set) var isLoaded = false
     public private(set) var failedCodes: Set<String> = []
     public private(set) var hasCredentials = false
+    public private(set) var hasDARTKey = false
     public var message: String?
     public private(set) var previousRecords: PreviousRecords? {
         didSet { defaults.set(previousRecords.flatMap { try? JSONEncoder().encode($0) }, forKey: "previousRecords") }
@@ -53,15 +54,14 @@ public final class AppModel {
     @ObservationIgnored private let refresher: RefreshService
     @ObservationIgnored private let tokens: KISTokenProvider
     @ObservationIgnored private let calendar: TradingCalendar
-    @ObservationIgnored private let fundamentals: (any FundamentalsProvider)?
-    /// 같은 날 같은 종목을 다시 받지 않는다.
-    @ObservationIgnored private var fundamentalsCache: [String: (day: DayDate, value: Fundamentals)] = [:]
+    @ObservationIgnored private let dartVault: DARTKeyVault?
+    @ObservationIgnored private let dart: DARTClient?
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let now: @Sendable () -> Date
 
     public init(
         store: MarketStore, refresher: RefreshService, sync: ScreenerSync, vault: CredentialVault, tokens: KISTokenProvider,
-        calendar: TradingCalendar, fundamentals: (any FundamentalsProvider)? = nil, defaults: UserDefaults = .standard, now: @escaping @Sendable () -> Date = { Date() }
+        calendar: TradingCalendar, dart: DARTClient? = nil, dartVault: DARTKeyVault? = nil, defaults: UserDefaults = .standard, now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.store = store
         self.refresher = refresher
@@ -69,12 +69,14 @@ public final class AppModel {
         self.vault = vault
         self.tokens = tokens
         self.calendar = calendar
-        self.fundamentals = fundamentals
+        self.dart = dart
+        self.dartVault = dartVault
         self.defaults = defaults
         self.now = now
         taxPercent = defaults.string(forKey: "taxPercent").flatMap { Decimal(string: $0) } ?? Decimal(string: "15.4")!
         notificationsEnabled = defaults.bool(forKey: "notificationsEnabled")
         hasCredentials = (try? vault.load()) != nil
+        hasDARTKey = (try? dartVault?.load()) != nil
         previousRecords = defaults.data(forKey: "previousRecords").flatMap { try? JSONDecoder().decode(PreviousRecords.self, from: $0) }
     }
 
@@ -138,16 +140,6 @@ public final class AppModel {
     public func refreshDetail(code: String) async throws {
         try await refresher.refreshQuote(code: code)
         if try await store.trackedCodes().contains(code) { await reload() }
-    }
-
-    /// ROE, PER, PBR 중 빈 값이 있을 때만 네이버 증권에서 받는다. 받지 못하면 nil.
-    public func missingFundamentals(for row: ScreenRow) async -> Fundamentals? {
-        guard row.metrics.lacksFundamentals, let fundamentals else { return nil }
-        let code = row.listing.commonCode ?? row.id, day = today
-        if let cached = fundamentalsCache[code], cached.day == day { return cached.value }
-        guard let value = try? await fundamentals.fundamentals(code: code) else { return nil }
-        fundamentalsCache[code] = (day, value)
-        return value
     }
 
     public func prepareSearch() async throws { try await refresher.refreshListings() }
@@ -227,6 +219,19 @@ public final class AppModel {
             hasCredentials = previous != nil
             throw error
         }
+    }
+
+    /// 키가 맞는지 확인한 뒤에만 저장한다.
+    public func saveDARTKey(_ text: String) async throws {
+        guard let key = DARTKeyVault.normalized(text), let dart, let dartVault else { throw DARTError.invalidKey }
+        try await dart.verify(key: key)
+        try dartVault.save(key)
+        hasDARTKey = true
+    }
+
+    public func clearDARTKey() throws {
+        try dartVault?.clear()
+        hasDARTKey = false
     }
 
     public func clearCredentials() throws {

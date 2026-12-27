@@ -2,7 +2,7 @@ import DividendCore
 import Foundation
 
 public struct SyncProgress: Sendable, Equatable {
-    public enum Phase: Sendable { case listings, dividends, perShare, done }
+    public enum Phase: Sendable { case listings, dividends, perShare, financials, done }
     public let phase: Phase
     public let completed, total: Int
 }
@@ -19,6 +19,8 @@ public struct SyncReport: Sendable {
     public let failedCodes: Set<String>
     /// 종목 목록을 갱신하지 못해 이전 목록을 썼을 때의 오류.
     public let listingError: (any Error)?
+    /// DART 실적을 받다가 멈춘 이유. 이때도 증권사 값으로 조회할 수 있다.
+    public let financialsError: (any Error)?
 }
 
 /// 추천배당주 조회에 쓸 전체 시장 데이터를 받는다. 중단하면 다음 실행 때 남은 종목부터 받는다.
@@ -28,31 +30,34 @@ public actor ScreenerSync {
     private let directory: any StockDirectory
     private let quotes: any QuoteProvider
     private let dividends: any DividendProvider
+    private let financials: (any FinancialsProvider)?
     private let batchSize: Int
     private let now: @Sendable () -> Date
 
     public init(
         store: MarketStore, directory: any StockDirectory, quotes: any QuoteProvider, dividends: any DividendProvider,
-        batchSize: Int = 50, now: @escaping @Sendable () -> Date = { Date() }
+        financials: (any FinancialsProvider)? = nil, batchSize: Int = 50, now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.store = store
         self.directory = directory
         self.quotes = quotes
         self.dividends = dividends
+        self.financials = financials
         self.batchSize = batchSize
         self.now = now
     }
 
     public func status() async throws -> SyncStatus {
         guard try await store.syncDate(.completed) != nil else { return .firstDownload }
-        let count = try await store.outdatedCount(before: try await cutoff(), asOf: .today(now: now()))
+        let count = try await store.outdatedCount(before: try await cutoff(), asOf: .today(now: now()), financialsRetryBefore: financials?.isReady == true ? financialsRetry : nil)
         return count == 0 ? .current : .outdated(count)
     }
 
     /// 하루가 지난 종목 목록을 갱신한다. 실패하면 이전 목록을 두고 오류를 돌려준다.
     public func refreshListings(force: Bool = false) async throws -> (any Error)? {
         let age = try await store.listingsDate().map { now().timeIntervalSince($0) } ?? .infinity
-        guard force || age >= 86_400 else { return nil }
+        let isOldFormat = try await store.lacksSettlementMonths()
+        guard force || age >= 86_400 || isOldFormat else { return nil }
         do {
             try await store.apply(listings: directory.listings(), at: now())
             return nil
@@ -62,6 +67,8 @@ public actor ScreenerSync {
             return error
         }
     }
+
+    private var financialsRetry: Date { now().addingTimeInterval(-Self.maximumAge) }
 
     /// 7일이 지났거나, 끝나지 않은 "새로 받기"보다 먼저 받은 데이터는 다시 받는다.
     private func cutoff() async throws -> Date {
@@ -89,8 +96,22 @@ public actor ScreenerSync {
         // 일부 종목만 실패했다면 다음에 그 종목만 다시 받도록 시작 시각을 남겨 둔다.
         if failed.isEmpty { try await store.setSyncDate(nil, for: .forcedStart) }
         try await store.setSyncDate(now(), for: .completed)
+        // 분기 보고서는 새로 나올 때만 바뀌므로 "새로 받기"에서도 이미 받은 실적은 그대로 쓴다.
+        var financialsError: (any Error)?
+        if let financials, financials.isReady {
+            do {
+                failed.formUnion(try await collect(
+                    try await store.codesNeedingFinancials(retryBefore: financialsRetry, asOf: today), phase: .financials, progress: progress,
+                    fetch: { try await financials.financials(code: $0, asOf: today) },
+                    save: { try await store.apply(financialsBatch: $0, fetchedAt: fetchedAt) }))
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                financialsError = error
+            }
+        }
         progress(SyncProgress(phase: .done, completed: 1, total: 1))
-        return SyncReport(failedCodes: failed, listingError: listingError)
+        return SyncReport(failedCodes: failed, listingError: listingError, financialsError: financialsError)
     }
 
     private func collect<Value: Sendable>(

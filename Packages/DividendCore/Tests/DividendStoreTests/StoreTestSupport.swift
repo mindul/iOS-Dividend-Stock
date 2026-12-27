@@ -12,7 +12,7 @@ func makeStore() throws -> MarketStore { MarketStore(modelContainer: try MarketS
 func listing(_ code: String, name: String? = nil, preferredOf common: String? = nil, price: Decimal = 10_000,
              roe: Decimal? = 12, group: String = "ST", cap: Decimal = 1000) -> StockListing {
     StockListing(code: code, name: name ?? "종목\(code)", market: .kospi, group: group, isPreferred: common != nil, isSuspended: false,
-                 commonCode: common, basePrice: price, roe: common == nil ? roe : nil, fiscalMonth: common == nil ? "202609" : nil, marketCap: cap)
+                 commonCode: common, basePrice: price, roe: common == nil ? roe : nil, fiscalMonth: common == nil ? "202609" : nil, settlementMonth: 12, marketCap: cap)
 }
 let ktng = listing("033780", name: "KT&G", price: 162_600, roe: Decimal(string: "12.13"))
 
