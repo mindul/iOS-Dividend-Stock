@@ -30,7 +30,7 @@ targets:
         CODE_SIGN_STYLE: Automatic
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: 배당강아지
-        # 시작 화면 배경색만 담는다. 나머지 항목은 Xcode가 합친다.
+        # 시작 화면 배경색과 DART 접속 예외만 담는다. 나머지 항목은 Xcode가 합친다.
         INFOPLIST_FILE: DividendApp/Info.plist
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
