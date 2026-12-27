@@ -52,7 +52,7 @@ struct RecommendView: View {
                 Button("받기") { run { await model.search(allowsDownload: true); await app.reload() } }
                 Button("취소", role: .cancel) {}
             } message: {
-                Text("\(app.hasDARTKey ? "15분 넘게" : "약 7분") 걸리며 앱을 열어 두어야 합니다. 중간에 멈춰도 다음에 이어서 받습니다.")
+                Text("\(app.hasDARTKey ? "약 12분" : "약 7분") 걸리며 앱을 열어 두어야 합니다. 중간에 멈춰도 다음에 이어서 받습니다.")
             }
         }
     }
