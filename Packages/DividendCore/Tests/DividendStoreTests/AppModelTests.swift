@@ -4,7 +4,7 @@ import Testing
 @testable import DividendStore
 
 @MainActor @Suite struct AppModelTests {
-    func model(_ provider: FakeProvider = FakeProvider(stocks: [ktng], payers: [])) async throws -> AppModel {
+    func model(_ provider: FakeProvider = FakeProvider(stocks: [ktng], payers: []), expiry: InstallExpiry? = nil) async throws -> AppModel {
         let store = try makeStore()
         try await store.apply(listings: [ktng, listing("000001", price: 5000)], at: now)
         try await store.apply(dividends: ktngDividends, for: "033780", fetchedAt: now)
@@ -14,7 +14,22 @@ import Testing
             store: store, refresher: RefreshService(store: store, directory: provider, quotes: provider, dividends: provider, now: { now }),
             sync: ScreenerSync(store: store, directory: provider, quotes: provider, dividends: provider, now: { now }),
             vault: vault, tokens: KISTokenProvider(vault: vault, store: secrets, transport: transport, now: { now }),
-            calendar: try .bundled(), defaults: defaults, now: { now })
+            calendar: try .bundled(), expiry: expiry, defaults: defaults, now: { now })
+    }
+    @Test func storeWorkLeavesTheMainThread() async throws {
+        let m = try await model()
+        #expect(try await m.store.inBackground { _ in pthread_main_np() == 0 })
+        #expect(try await m.search("KT").map(\.code) == ["033780"])
+    }
+    /// 저장된 일정을 읽기 전에 재설치 알림만 예약하면 이미 예약된 배당 알림이 지워진다.
+    @Test func reinstallReminderWaitsForTheDashboard() async throws {
+        let m = try await model(expiry: InstallExpiry(date: now + 6 * 86_400))
+        m.notificationsEnabled = true
+        #expect(m.plannedNotifications.isEmpty)
+        await m.reload()
+        #expect(m.plannedNotifications.map(\.id) == ["reinstall"])
+        m.notificationsEnabled = false
+        #expect(m.plannedNotifications.isEmpty)
     }
     // 보유
     @Test func yieldOnCostAndMissingPrice() async throws {

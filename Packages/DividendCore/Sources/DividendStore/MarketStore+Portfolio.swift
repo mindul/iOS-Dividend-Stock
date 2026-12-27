@@ -82,7 +82,38 @@ public struct DividendDashboard: Sendable {
     }
 }
 
+/// 배당·보유·관심 화면을 한 번에 그리는 데 필요한 값.
+struct PortfolioSnapshot: Sendable {
+    let holdings: [HoldingRow]
+    let soldOut: [StockListing]
+    let dashboard: DividendDashboard
+    let criteria: ScreenCriteria
+    let watch: [WatchRow]
+}
+
 extension MarketStore {
+    /// 메인 스레드에서 바로 부르면 ModelActor가 메인에서 실행되어 화면이 멈춘다. 오래 걸리는 조회는 이 함수로 부른다.
+    nonisolated func inBackground<T: Sendable>(_ work: @escaping @Sendable (isolated MarketStore) throws -> T) async throws -> T {
+        try await Task.detached { try await work(self) }.value
+    }
+
+    func snapshot(asOf: DayDate, taxRate: Decimal, calendar: TradingCalendar) throws -> PortfolioSnapshot {
+        let criteria = try criteria()
+        let entries = Dictionary(uniqueKeysWithValues: try watchEntries().map { ($0.code, $0) })
+        let watch = try watchRows(asOf: asOf).compactMap { row -> WatchRow? in
+            guard let entry = entries[row.id] else { return nil }
+            return WatchRow(
+                entry: entry, row: row, result: criteria.evaluate(row.metrics),
+                isListed: try isListed(code: row.id), quoteDate: try quote(code: row.id)?.fetchedAt)
+        }
+        return PortfolioSnapshot(
+            holdings: try holdingRows(asOf: asOf), soldOut: try soldOutListings(),
+            dashboard: try dashboard(asOf: asOf, taxRate: taxRate, calendar: calendar), criteria: criteria,
+            watch: watch.enumerated()
+                .sorted { ($1.element.result.passCount, $0.offset) < ($0.element.result.passCount, $1.offset) }
+                .map(\.element))
+    }
+
     public func holdingRows(asOf: DayDate) throws -> [HoldingRow] {
         try Dictionary(grouping: trades(code: nil), by: \.code).compactMap { code, trades in
             let position = try PositionCalculator.position(trades)

@@ -48,6 +48,8 @@ public final class AppModel {
 
     /// 갱신 중에 들어온 요청. 값은 강제 갱신 여부다.
     @ObservationIgnored private var queuedRefresh: Bool?
+    @ObservationIgnored private var reloadCount = 0
+    @ObservationIgnored private let expiry: InstallExpiry?
     @ObservationIgnored public let store: MarketStore
     @ObservationIgnored public let sync: ScreenerSync
     @ObservationIgnored let vault: CredentialVault
@@ -61,7 +63,8 @@ public final class AppModel {
 
     public init(
         store: MarketStore, refresher: RefreshService, sync: ScreenerSync, vault: CredentialVault, tokens: KISTokenProvider,
-        calendar: TradingCalendar, dart: DARTClient? = nil, dartVault: DARTKeyVault? = nil, defaults: UserDefaults = .standard, now: @escaping @Sendable () -> Date = { Date() }
+        calendar: TradingCalendar, dart: DARTClient? = nil, dartVault: DARTKeyVault? = nil, expiry: InstallExpiry? = nil,
+        defaults: UserDefaults = .standard, now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.store = store
         self.refresher = refresher
@@ -71,6 +74,7 @@ public final class AppModel {
         self.calendar = calendar
         self.dart = dart
         self.dartVault = dartVault
+        self.expiry = expiry
         self.defaults = defaults
         self.now = now
         taxPercent = defaults.string(forKey: "taxPercent").flatMap { Decimal(string: $0) } ?? Decimal(string: "15.4")!
@@ -85,29 +89,26 @@ public final class AppModel {
     public var taxRate: Decimal { taxPercent / 100 }
 
     public var plannedNotifications: [PlannedNotification] {
-        notificationsEnabled ? NotificationPlanner.plan(dashboard?.notificationEvents ?? [], now: now()) : []
+        // 저장된 일정을 읽기 전에 예약을 바꾸면 이미 예약된 배당 알림이 지워진다.
+        guard notificationsEnabled, let dashboard else { return [] }
+        return NotificationPlanner.plan(dashboard.notificationEvents, expiry: expiry, now: now())
     }
 
     /// 저장된 데이터로 화면을 다시 계산한다.
     public func reload() async {
+        reloadCount += 1
+        let turn = reloadCount, today = today, taxRate = taxRate, calendar = calendar
         do {
-            let today = today
-            holdings = try await store.holdingRows(asOf: today)
-            soldOut = try await store.soldOutListings()
-            dashboard = try await store.dashboard(asOf: today, taxRate: taxRate, calendar: calendar)
-            criteria = try await store.criteria()
-            let entries = Dictionary(uniqueKeysWithValues: try await store.watchEntries().map { ($0.code, $0) })
-            var rows: [WatchRow] = []
-            for row in try await store.watchRows(asOf: today) {
-                guard let entry = entries[row.id] else { continue }
-                rows.append(WatchRow(
-                    entry: entry, row: row, result: criteria.evaluate(row.metrics),
-                    isListed: try await store.isListed(code: row.id), quoteDate: try await store.quote(code: row.id)?.fetchedAt))
-            }
-            watch = rows.enumerated()
-                .sorted { ($1.element.result.passCount, $0.offset) < ($0.element.result.passCount, $1.offset) }
-                .map(\.element)
+            let snapshot = try await store.inBackground { try $0.snapshot(asOf: today, taxRate: taxRate, calendar: calendar) }
+            // 그사이 새로 시작한 계산이 있으면 그 결과를 쓴다.
+            guard turn == reloadCount else { return }
+            holdings = snapshot.holdings
+            soldOut = snapshot.soldOut
+            dashboard = snapshot.dashboard
+            criteria = snapshot.criteria
+            watch = snapshot.watch
         } catch {
+            guard turn == reloadCount else { return }
             message = ErrorText.describe(error)
         }
         isLoaded = true
@@ -141,6 +142,8 @@ public final class AppModel {
         try await refresher.refreshQuote(code: code)
         if try await store.trackedCodes().contains(code) { await reload() }
     }
+
+    public func search(_ text: String) async throws -> [StockListing] { try await store.inBackground { try $0.search(text) } }
 
     public func prepareSearch() async throws { try await refresher.refreshListings() }
 

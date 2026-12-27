@@ -27,8 +27,12 @@ public struct PlannedNotification: Equatable, Sendable {
 }
 
 public enum NotificationPlanner {
-    /// iOS가 예약해 주는 개수(64개)에 맞춰 가까운 순으로 고른다.
-    public static func plan(_ events: [NotificationEvent], now: Date, limit: Int = 64) -> [PlannedNotification] {
+    /// iOS가 예약해 주는 개수(64개)에 맞춰 가까운 순으로 고른다. 재설치 알림은 놓치면 앱을 열 수 없으므로 자리를 먼저 준다.
+    public static func plan(_ events: [NotificationEvent], expiry: InstallExpiry? = nil, now: Date, limit: Int = 64) -> [PlannedNotification] {
+        let reminder = expiry.map {
+            PlannedNotification(
+                id: "reinstall", fireDate: DayDate.today(now: $0.date).adding(days: -1).date(hour: 9), title: "앱을 다시 설치할 때입니다", body: $0.message)
+        }.flatMap { $0.fireDate > now ? $0 : nil }
         let all = events.flatMap { event in
             let id = "\(event.code)-\(event.kind.rawValue)-\(event.date.compact)\(event.source)"
             let onDay = event.date.date(hour: 9)
@@ -46,6 +50,7 @@ public enum NotificationPlanner {
                 return [PlannedNotification(id: id, fireDate: onDay, title: "\(event.name) 배당금 지급일", body: "오늘 \(amount) 들어올 예정입니다.")]
             }
         }
-        return Array(all.filter { $0.fireDate > now }.sorted { ($0.fireDate, $0.id) < ($1.fireDate, $1.id) }.prefix(limit))
+        let nearest = all.filter { $0.fireDate > now }.sorted { ($0.fireDate, $0.id) < ($1.fireDate, $1.id) }.prefix(limit - (reminder == nil ? 0 : 1))
+        return (reminder.map { [$0] } ?? []) + nearest
     }
 }

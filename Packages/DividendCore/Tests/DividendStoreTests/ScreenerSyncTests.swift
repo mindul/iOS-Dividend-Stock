@@ -57,6 +57,25 @@ import Testing
         await #expect(throws: KISError.invalidCredentials) { _ = try await sync(s, f, batch: 1).run(force: false) { _ in } }
         #expect(await f.dividendCalls.count == 1)
     }
+    /// 서버가 응답하지 않으면 모든 종목을 기다리지 않고 멈추고, 끝까지 받은 것으로 기록하지 않는다.
+    @Test(arguments: [URLError(.timedOut) as any Error, KISError.malformedResponse])
+    func outageStopsEarly(error: any Error) async throws {
+        let many = (1...300).map { String(format: "%06d", $0 * 10) }
+        let s = try makeStore(), f = FakeProvider(stocks: many.map { listing($0) })
+        await f.set(failures: Dictionary(uniqueKeysWithValues: many.map { ($0, error) }))
+        await #expect(throws: (any Error).self) { _ = try await sync(s, f).run(force: false) { _ in } }
+        #expect(await f.dividendCalls.count <= 50)
+        #expect(try await sync(s, f).status() == .firstDownload)
+    }
+    /// 일부 종목이 계속 실패해도 나머지는 받는다.
+    @Test func manyFailuresDoNotStopWhenOthersSucceed() async throws {
+        let many = (1...100).map { String(format: "%06d", $0 * 10) }, bad = many.enumerated().filter { $0.offset % 2 == 0 }.map(\.element)
+        let s = try makeStore(), f = FakeProvider(stocks: many.map { listing($0) })
+        await f.set(failures: Dictionary(uniqueKeysWithValues: bad.map { ($0, KISError.malformedResponse) }))
+        let report = try await sync(s, f).run(force: false) { _ in }
+        #expect(report.failedCodes == Set(bad))
+        #expect(await f.dividendCalls.count == 100)
+    }
     @Test func interruptedForcedRunResumes() async throws {
         let s = try makeStore(), f = FakeProvider(stocks: codes.map { listing($0) }, payers: Set(codes))
         _ = try await sync(s, f).run(force: false) { _ in }

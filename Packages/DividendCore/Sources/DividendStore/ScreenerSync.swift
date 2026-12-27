@@ -26,6 +26,8 @@ public struct SyncReport: Sendable {
 /// 추천배당주 조회에 쓸 전체 시장 데이터를 받는다. 중단하면 다음 실행 때 남은 종목부터 받는다.
 public actor ScreenerSync {
     private static let maximumAge: TimeInterval = 7 * 86_400
+    /// 한 묶음에서 하나도 받지 못한 채 이만큼 실패하면 서버 문제로 보고 멈춘다.
+    private static let outageCount = 20
     private let store: MarketStore
     private let directory: any StockDirectory
     private let quotes: any QuoteProvider
@@ -123,18 +125,29 @@ public actor ScreenerSync {
         for start in stride(from: 0, to: codes.count, by: batchSize) {
             try Task.checkCancellation()
             let batch = codes[start..<min(start + batchSize, codes.count)]
-            let results = await withTaskGroup(of: (String, Result<Value, any Error>).self) { group in
+            let (results, outage) = await withTaskGroup(of: (String, Result<Value, any Error>).self) { group in
                 for code in batch {
                     group.addTask {
                         do { return (code, .success(try await fetch(code))) } catch { return (code, .failure(error)) }
                     }
                 }
                 var results: [(String, Result<Value, any Error>)] = []
-                for await result in group { results.append(result) }
-                return results
+                var outage: (any Error)?, hasSuccess = false
+                for await result in group {
+                    results.append(result)
+                    switch result.1 {
+                    case .success: hasSuccess = true
+                    case .failure(let error):
+                        if !hasSuccess, outage == nil, results.count >= Self.outageCount {
+                            outage = error
+                            group.cancelAll()
+                        }
+                    }
+                }
+                return (results, outage)
             }
             var values: [String: Value] = [:]
-            var fatal: (any Error)?
+            var fatal = outage
             for (code, result) in results {
                 switch result {
                 case .success(let value): values[code] = value

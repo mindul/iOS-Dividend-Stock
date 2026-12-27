@@ -6,6 +6,7 @@ struct RecommendView: View {
     @Environment(RecommendModel.self) private var model
     @Environment(AppModel.self) private var app
     @State private var search: Task<Void, Never>?
+    @State private var asksRedownload = false
     @FocusState private var isFocused: Bool
 
     var body: some View {
@@ -94,7 +95,15 @@ struct RecommendView: View {
         if !output.unavailable.isEmpty {
             Section { DisclosureGroup("값이 없어 제외 \(output.unavailable.count.formatted())종목") { ForEach(model.unavailableRows) { StockResultRow(row: $0) } } }
         }
-        Section { Button("데이터 새로 받기", systemImage: "arrow.clockwise") { run { await model.search(allowsDownload: true, force: true) } }.disabled(model.isSearching) }
+        Section {
+            Button("데이터 새로 받기", systemImage: "arrow.clockwise") { asksRedownload = true }
+                .disabled(model.isSearching)
+                .confirmationDialog("전 종목 데이터를 새로 받을까요?", isPresented: $asksRedownload, titleVisibility: .visible) {
+                    Button("새로 받기") { run { await model.search(allowsDownload: true, force: true); await app.reload() } }
+                } message: {
+                    Text("약 7분 걸리며 앱을 열어 두어야 합니다.")
+                }
+        }
     }
 }
 

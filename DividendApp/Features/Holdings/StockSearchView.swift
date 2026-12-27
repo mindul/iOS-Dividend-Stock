@@ -8,6 +8,8 @@ struct StockSearchView: View {
     let onSelect: (StockListing) -> Void
     @State private var text = ""
     @State private var results: [StockListing] = []
+    /// 결과가 나온 검색어. 찾는 동안 "결과 없음"이 잠깐 보이지 않게 한다.
+    @State private var searched = ""
     @State private var isPreparing = true
     @State private var error: String?
 
@@ -29,7 +31,7 @@ struct StockSearchView: View {
                     ProgressView("종목 목록을 받는 중")
                 } else if let error, results.isEmpty {
                     ContentUnavailableView(error, systemImage: "wifi.exclamationmark")
-                } else if results.isEmpty && !text.isEmpty {
+                } else if results.isEmpty && !text.isEmpty && searched == text {
                     ContentUnavailableView.search(text: text)
                 }
             }
@@ -45,9 +47,18 @@ struct StockSearchView: View {
                 isPreparing = false
                 await search()
             }
-            .task(id: text) { await search() }
+            .task(id: text) {
+                // 이어서 입력하는 동안에는 찾지 않는다.
+                do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+                await search()
+            }
         }
     }
 
-    private func search() async { results = (try? await app.store.search(text)) ?? [] }
+    private func search() async {
+        let query = text, found = (try? await app.search(query)) ?? []
+        guard query == text else { return }
+        results = found
+        searched = query
+    }
 }

@@ -90,10 +90,8 @@ public final class RecommendModel {
             case .outdated(let count): outdatedCount = count
             case .current: outdatedCount = 0
             }
-            // 메인 스레드에서 바로 부르면 ModelActor가 메인에서 실행되어 화면이 멈춘다.
-            let store = store, today = DayDate.today(now: now())
-            output = try await Task.detached { try await store.screen(criteria, asOf: today) }.value
-            updatedAt = try await store.oldestDividendsDate()
+            let today = DayDate.today(now: now())
+            (output, updatedAt) = try await store.inBackground { (try $0.screen(criteria, asOf: today), try $0.oldestDividendsDate()) }
             listingsAt = try await store.listingsDate()
         } catch {
             message = ErrorText.describe(error)

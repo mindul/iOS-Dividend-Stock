@@ -29,4 +29,17 @@ import Testing
         #expect(plan.count == 64)
         #expect(plan.last?.fireDate == start.adding(days: 63).date(hour: 9))
     }
+    /// 배당 일정이 아무리 많아도 재설치 알림은 빠지지 않는다.
+    @Test func reinstallReminderAlwaysFits() {
+        let start = DayDate(parsing: "20261227")!, expiry = InstallExpiry(date: DayDate(parsing: "20270301")!.date(hour: 14))
+        let plan = NotificationPlanner.plan((0..<100).map { event(.payment, start.adding(days: $0)) }, expiry: expiry, now: now)
+        #expect(plan.count == 64)
+        let reminder = plan.first { $0.id == "reinstall" }
+        #expect(reminder?.fireDate == DayDate(parsing: "20270228")!.date(hour: 9))
+        #expect(reminder?.body == expiry.message)
+    }
+    @Test func pastReinstallReminderIsDropped() {
+        let expiry = InstallExpiry(date: DayDate(parsing: "20261227")!.date(hour: 8))
+        #expect(NotificationPlanner.plan([], expiry: expiry, now: now).isEmpty)
+    }
 }
