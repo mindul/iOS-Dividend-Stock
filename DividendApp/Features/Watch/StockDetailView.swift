@@ -37,7 +37,7 @@ struct StockDetailView: View {
                     Button("메모 저장", action: saveWatch).disabled(!isTargetValid || !hasChanges)
                 }
             }
-            Section { Button("매수 기록", systemImage: "cart.badge.plus") { isTrading = true } }
+            Section { Button("매수/매도 기록", systemImage: "cart.badge.plus") { isTrading = true } }
             DividendHistorySection(listing: row.listing)
         }
         .navigationTitle(row.listing.name)
