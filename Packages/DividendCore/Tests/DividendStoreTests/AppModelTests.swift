@@ -31,6 +31,23 @@ import Testing
         m.notificationsEnabled = false
         #expect(m.plannedNotifications.isEmpty)
     }
+    /// 분할 전에 10주를 산 사람이 거래를 50주로 고쳤을 때 받은 배당도 맞아야 한다.
+    @Test func splitAdjustsYieldForecastAndReceived() async throws {
+        let m = try await model()
+        try await m.store.apply(listings: [listing("033780", price: 20_000, face: 1000), listing("000001", price: 5000)], at: now)
+        let old = ktngDividends.map { DividendRecord(code: $0.code, recordDate: $0.recordDate, kind: $0.kind, amount: $0.amount, payDate: $0.payDate, faceValue: 5000) }
+        try await m.store.apply(dividends: old, for: "033780", fetchedAt: now)
+        try await m.saveTrade(trade(.buy, "20260105", 50, 20_000))
+        #expect(m.holdings.first?.yieldOnCost == Decimal(string: "6.6"))
+        #expect(m.dashboard?.received.payments.map(\.gross) == [46_000, 20_000])
+        #expect(m.dashboard?.summary.payments.map(\.gross) == [46_000, 20_000])
+        #expect(try await m.store.screen(ScreenCriteria(), asOf: today).matches.first?.metrics.values[.dividendYield] == .value(Decimal(string: "6.6")!))
+        // 이력에는 발표된 금액이 그대로 남는다.
+        #expect(try await m.store.dividendRecords(code: "033780").map(\.amount) == [0, 2000, 4600])
+        // 직접 고친 금액도 발표된 금액으로 보고 똑같이 맞춘다.
+        try await m.setOverride(old[1], amount: 3000, payDate: old[1].payDate)
+        #expect(m.dashboard?.received.payments.map(\.gross) == [46_000, 30_000])
+    }
     // 보유
     @Test func yieldOnCostAndMissingPrice() async throws {
         let m = try await model()

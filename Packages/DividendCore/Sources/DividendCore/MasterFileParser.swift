@@ -7,14 +7,14 @@ public enum MasterFileError: Error, Equatable { case unexpectedFormat, tooFewLis
 public enum MasterFileParser {
     private struct Layout {
         let tail: Int
-        let price, suspended, settlement, preferred, roe, fiscal, marketCap: Range<Int>
+        let price, suspended, faceValue, settlement, preferred, roe, fiscal, marketCap: Range<Int>
 
         static func of(_ market: Market) -> Layout {
             switch market {
             case .kospi:
-                Layout(tail: 227, price: 41..<50, suspended: 60..<61, settlement: 149..<151, preferred: 158..<159, roe: 195..<204, fiscal: 204..<212, marketCap: 212..<221)
+                Layout(tail: 227, price: 41..<50, suspended: 60..<61, faceValue: 93..<105, settlement: 149..<151, preferred: 158..<159, roe: 195..<204, fiscal: 204..<212, marketCap: 212..<221)
             case .kosdaq:
-                Layout(tail: 221, price: 36..<45, suspended: 55..<56, settlement: 144..<146, preferred: 153..<154, roe: 189..<198, fiscal: 198..<206, marketCap: 206..<215)
+                Layout(tail: 221, price: 36..<45, suspended: 55..<56, faceValue: 88..<100, settlement: 144..<146, preferred: 153..<154, roe: 189..<198, fiscal: 198..<206, marketCap: 206..<215)
             }
         }
     }
@@ -76,6 +76,6 @@ public enum MasterFileParser {
             basePrice: try digits(layout.price), roe: roe == 0 ? nil : roe,
             fiscalMonth: fiscal.count >= 6 ? String(fiscal.prefix(6)) : nil,
             settlementMonth: Int(try field(layout.settlement)).flatMap { (1...12).contains($0) ? $0 : nil },
-            marketCap: try digits(layout.marketCap))
+            faceValue: FaceValue.valid(Decimal(string: try field(layout.faceValue))), marketCap: try digits(layout.marketCap))
     }
 }

@@ -20,7 +20,7 @@ struct DividendHistorySection: View {
         } header: {
             Text("배당 이력")
         } footer: {
-            if !records.isEmpty { Text("금액이 다르면 눌러서 고칠 수 있습니다.") }
+            if !records.isEmpty { Text("금액이 다르면 눌러서 고칠 수 있습니다. 액면분할 전 배당은 발표된 금액 그대로 입력하세요.") }
         }
         .task(id: app.isRefreshing) { await load() }
         .sheet(item: $editing, onDismiss: { Task { await load() } }) { target in
@@ -37,6 +37,9 @@ struct DividendHistorySection: View {
             }
             Text("기준일 \(Formatting.day(record.recordDate)) · " + (record.payDate.map { "지급일 \(Formatting.day($0))" } ?? "지급일 미정"))
                 .font(.subheadline).foregroundStyle(.secondary)
+            if record.adjusted(to: listing.faceValue).amount != record.amount {
+                Text("지금 주식 기준 주당 \(Formatting.won(record.adjusted(to: listing.faceValue).amount))").font(.caption).foregroundStyle(.secondary)
+            }
             if overridden.contains(record.key) { Label("직접 수정함", systemImage: "pencil").font(.caption).foregroundStyle(.secondary) }
         }
         .contentShape(.rect)

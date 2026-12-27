@@ -32,13 +32,16 @@ public struct DividendRecord: Hashable, Codable, Sendable {
     public let kind: DividendKind
     public let amount: Decimal
     public let payDate: DayDate?
+    /// 배당 당시의 액면가. 모르면 nil.
+    public let faceValue: Decimal?
 
-    public init(code: String, recordDate: DayDate, kind: DividendKind, amount: Decimal, payDate: DayDate?) {
+    public init(code: String, recordDate: DayDate, kind: DividendKind, amount: Decimal, payDate: DayDate?, faceValue: Decimal? = nil) {
         self.code = code
         self.recordDate = recordDate
         self.kind = kind
         self.amount = amount
         self.payDate = payDate
+        self.faceValue = faceValue
     }
 
     public var key: DividendKey { DividendKey(recordDate: recordDate, kind: kind) }

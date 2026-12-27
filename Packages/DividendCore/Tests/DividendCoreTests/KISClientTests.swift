@@ -19,10 +19,18 @@ import Testing
         let body = #"{"rt_cd":"0","msg_cd":"","msg1":"정상처리 되었습니다.","output1":[{"record_date":"20260821","sht_cd":"033780","divi_kind":"분기","per_sto_divi_amt":"2000","divi_rate":"40.00","divi_pay_dt":"2026/09/07","high_divi_gb":"Y"},{"record_date":"20261231","sht_cd":"033780","divi_kind":"결산","per_sto_divi_amt":"0","divi_rate":"0.00","divi_pay_dt":"","high_divi_gb":""}]}"#
         let h = try KISHarness { r, _ in r.isTokenRequest ? KISHarness.token() : (200, Data(body.utf8)) }
         let d = try await h.client.dividends(code: "033780", from: from, to: to)
-        #expect(d == [Samples.record("033780", "20260821", "분기", 2000, "20260907"), Samples.record("033780", "20261231", "결산", 0, "")])
+        // 액면가가 없으면 배당률 40%로 5,000원을 되짚는다.
+        #expect(d.map(\.faceValue) == [5000, nil])
+        #expect(d.map { $0.adjusted(to: nil).amount } == [2000, 0])
+        #expect(d.map { DividendRecord(code: $0.code, recordDate: $0.recordDate, kind: $0.kind, amount: $0.amount, payDate: $0.payDate) } == [Samples.record("033780", "20260821", "분기", 2000, "20260907"), Samples.record("033780", "20261231", "결산", 0, "")])
         let query = try #require(URLComponents(url: h.transport.requests.last!.url!, resolvingAgainstBaseURL: false)?.queryItems)
         #expect(Dictionary(uniqueKeysWithValues: query.map { ($0.name, $0.value ?? "") })
             == ["CTS": "", "GB1": "0", "F_DT": "20231226", "T_DT": "20271226", "SHT_CD": "033780", "HIGH_GB": ""])
+    }
+    @Test func faceValueParsing() async throws {
+        let body = #"{"rt_cd":"0","output1":[{"record_date":"20260630","divi_kind":"분기","face_val":"500","per_sto_divi_amt":"75","divi_rate":"15.00","divi_pay_dt":""},{"record_date":"20260331","divi_kind":"분기","face_val":"0","per_sto_divi_amt":"75","divi_rate":"0.00","divi_pay_dt":""}]}"#
+        let h = try KISHarness { r, _ in r.isTokenRequest ? KISHarness.token() : (200, Data(body.utf8)) }
+        #expect(try await h.client.dividends(code: "1", from: from, to: to).map(\.faceValue) == [500, nil])
     }
     @Test func missingDividendsAreEmpty() async throws {
         let h = try KISHarness { r, _ in r.isTokenRequest ? KISHarness.token() : (200, Data(#"{"rt_cd":"0","msg1":"없음"}"#.utf8)) }

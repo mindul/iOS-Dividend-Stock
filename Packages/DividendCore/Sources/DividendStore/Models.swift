@@ -22,6 +22,7 @@ import SwiftData
     var bps: Decimal?
     var perShareFetchedAt: Date?
     var settlementMonth: Int?
+    var faceValue: Decimal?
 
     init(_ listing: StockListing) {
         code = listing.code
@@ -35,6 +36,7 @@ import SwiftData
         roe = listing.roe
         fiscalMonth = listing.fiscalMonth
         settlementMonth = listing.settlementMonth
+        faceValue = listing.faceValue
         marketCap = listing.marketCap
     }
 
@@ -49,6 +51,7 @@ import SwiftData
         roe = listing.roe
         fiscalMonth = listing.fiscalMonth
         settlementMonth = listing.settlementMonth
+        faceValue = listing.faceValue
         marketCap = listing.marketCap
         isListed = true
     }
@@ -57,7 +60,7 @@ import SwiftData
         StockListing(
             code: code, name: name, market: Market(rawValue: market) ?? .kospi, group: group, isPreferred: isPreferred,
             isSuspended: isSuspended, commonCode: commonCode, basePrice: basePrice, roe: roe, fiscalMonth: fiscalMonth,
-            settlementMonth: settlementMonth, marketCap: marketCap)
+            settlementMonth: settlementMonth, faceValue: faceValue, marketCap: marketCap)
     }
 }
 
@@ -97,6 +100,7 @@ import SwiftData
     var kind: String
     var apiAmount: Decimal?
     var apiPayDate: String?
+    var faceValue: Decimal?
     var overrideAmount: Decimal?
     var overridePayDate: String?
     /// 받은 지급일이 있어도 쓰지 않는다. 사용자가 지급일을 지운 경우다.
@@ -111,9 +115,10 @@ import SwiftData
 
     static func key(_ code: String, _ date: DayDate, _ kind: DividendKind) -> String { "\(code)|\(date.compact)|\(kind.rawValue)" }
 
+    /// 발표된 금액 그대로의 기록. 계산에는 `adjusted(to:)`로 액면분할을 맞춘 값을 쓴다.
     var record: DividendRecord? {
         guard let date = DayDate(parsing: recordDate), let kind = DividendKind(rawValue: kind), let amount = overrideAmount ?? apiAmount else { return nil }
-        return DividendRecord(code: code, recordDate: date, kind: kind, amount: amount, payDate: (overridePayDate ?? (hidesPayDate ? nil : apiPayDate)).flatMap(DayDate.init(parsing:)))
+        return DividendRecord(code: code, recordDate: date, kind: kind, amount: amount, payDate: (overridePayDate ?? (hidesPayDate ? nil : apiPayDate)).flatMap(DayDate.init(parsing:)), faceValue: faceValue)
     }
 }
 

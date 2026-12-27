@@ -101,6 +101,7 @@ public actor MarketStore {
             }
             entity.apiAmount = record.amount
             entity.apiPayDate = record.payDate?.compact
+            entity.faceValue = record.faceValue
         }
         for stale in existing.values {
             if stale.overrideAmount == nil {
@@ -133,8 +134,15 @@ public actor MarketStore {
         try modelContext.save()
     }
 
+    /// 발표된 금액 그대로의 기록.
     public func dividendRecords(code: String) throws -> [DividendRecord] {
         try dividendEntities(code).compactMap(\.record).sorted { $0.recordDate > $1.recordDate }
+    }
+
+    /// 액면분할을 맞춰 계산에 쓰는 기록.
+    func adjustedRecords(code: String) throws -> [DividendRecord] {
+        let faceValue = try stock(code)?.faceValue
+        return try dividendRecords(code: code).map { $0.adjusted(to: faceValue) }
     }
 
     public func overriddenKeys(code: String) throws -> Set<DividendKey> {
@@ -328,7 +336,7 @@ public actor MarketStore {
         }
         return row(
             listing, base: base, price: price, perShare: perShare, reported: reported, marketCap: quote?.marketCap,
-            dividends: try dividendRecords(code: code), asOf: asOf)
+            dividends: try adjustedRecords(code: code), asOf: asOf)
     }
 
     /// 전체 시장에서 최근 1년 안에 배당한 종목을 조건으로 거른다.
@@ -370,7 +378,7 @@ public actor MarketStore {
     }
 
     private func recentPayers(asOf: DayDate, stocks: [String: StockEntity]) throws -> [String: [DividendRecord]] {
-        Dictionary(grouping: try all(DividendEntity.self).compactMap(\.record), by: \.code).filter { code, records in
+        Dictionary(grouping: try all(DividendEntity.self).compactMap { entity in entity.record?.adjusted(to: stocks[entity.code]?.faceValue) }, by: \.code).filter { code, records in
             guard let stock = stocks[code], stock.isListed, stock.listing.isScreenable else { return false }
             return DividendAnalyzer.trailing(records, asOf: asOf).reported > 0
         }

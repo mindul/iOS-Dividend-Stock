@@ -60,11 +60,14 @@ enum DemoData {
                 ("20260331", "분기", 372, "20260529"), ("20251231", "결산", 567, "20260417"), ("20250930", "분기", 370, "20251119"),
                 ("20250630", "분기", 367, "20250820"), ("20250331", "분기", 365, "20250520")]),
         ]
+        /// KT&G가 5,000원에서 1,000원으로 액면분할한 것처럼 보여준다.
+        static var isSplit: Bool { ProcessInfo.processInfo.arguments.contains("-split") }
         func listings() async throws -> [StockListing] {
             Self.items.map { code, item in
                 StockListing(
                     code: code, name: item.name, market: .kospi, group: item.group, isPreferred: item.common != nil, isSuspended: false,
-                    commonCode: item.common, basePrice: item.price, roe: item.roe, fiscalMonth: item.roe == nil ? nil : "202609", settlementMonth: 12, marketCap: item.cap)
+                    commonCode: item.common, basePrice: item.price, roe: item.roe, fiscalMonth: item.roe == nil ? nil : "202609", settlementMonth: 12,
+                    faceValue: Self.isSplit && code == "033780" ? 1000 : nil, marketCap: item.cap)
             }
         }
         func quote(code: String) async throws -> Quote {
@@ -79,7 +82,8 @@ enum DemoData {
         }
         func dividends(code: String, from: DayDate, to: DayDate) async throws -> [DividendRecord] {
             (Self.items[code]?.dividends ?? []).map {
-                DividendRecord(code: code, recordDate: DayDate(parsing: $0.0)!, kind: DividendKind(kisName: $0.1), amount: $0.2, payDate: DayDate(parsing: $0.3))
+                DividendRecord(code: code, recordDate: DayDate(parsing: $0.0)!, kind: DividendKind(kisName: $0.1), amount: $0.2, payDate: DayDate(parsing: $0.3),
+                    faceValue: Self.isSplit ? 5000 : nil)
             }
         }
     }

@@ -16,12 +16,14 @@ public struct StockListing: Hashable, Codable, Sendable {
     public let fiscalMonth: String?
     /// 결산월. 모르면 nil.
     public let settlementMonth: Int?
+    /// 지금의 액면가. 무액면이거나 모르면 nil.
+    public let faceValue: Decimal?
     /// 억 원 단위.
     public let marketCap: Decimal
 
     public init(
         code: String, name: String, market: Market, group: String, isPreferred: Bool, isSuspended: Bool, commonCode: String?,
-        basePrice: Decimal, roe: Decimal?, fiscalMonth: String?, settlementMonth: Int? = nil, marketCap: Decimal
+        basePrice: Decimal, roe: Decimal?, fiscalMonth: String?, settlementMonth: Int? = nil, faceValue: Decimal? = nil, marketCap: Decimal
     ) {
         self.code = code
         self.name = name
@@ -34,6 +36,7 @@ public struct StockListing: Hashable, Codable, Sendable {
         self.roe = roe
         self.fiscalMonth = fiscalMonth
         self.settlementMonth = settlementMonth
+        self.faceValue = faceValue
         self.marketCap = marketCap
     }
 

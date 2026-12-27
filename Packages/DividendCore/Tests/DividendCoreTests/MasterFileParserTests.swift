@@ -12,6 +12,7 @@ import Testing
         #expect(s.name == "KT&G" && s.roe == Decimal(string: "12.13") && s.fiscalMonth == "202609")
         #expect(s.basePrice == 162600 && s.settlementMonth == 12 && s.marketCap == 168795)
         #expect(!s.isPreferred && s.commonCode == nil && s.isScreenable)
+        #expect(s.faceValue == 5000)
     }
     @Test func preferredSharesPointToCommon() throws {
         let all = try listings(.kospi)
@@ -22,7 +23,7 @@ import Testing
     }
     @Test func infraFundIsScreenableWithoutROE() throws {
         let s = try #require(try listings(.kospi)["088980"])
-        #expect(s.group == "IF" && s.isScreenable && s.roe == nil && s.fiscalMonth == nil)
+        #expect(s.group == "IF" && s.isScreenable && s.roe == nil && s.fiscalMonth == nil && s.faceValue == nil)
     }
     @Test func etfIsNotScreenable() throws {
         #expect(try #require(try listings(.kospi).values.first { $0.group == "EF" }).isScreenable == false)
@@ -32,7 +33,7 @@ import Testing
     }
     @Test func kosdaqUsesItsOwnLayout() throws {
         let s = try #require(try listings(.kosdaq)["035900"])
-        #expect(s.name == "JYP Ent." && s.roe == 17 && s.marketCap == 16735 && s.settlementMonth == 12 && s.basePrice == 47100)
+        #expect(s.name == "JYP Ent." && s.roe == 17 && s.marketCap == 16735 && s.settlementMonth == 12 && s.basePrice == 47100 && s.faceValue == 500)
     }
     @Test func nameCutInsideACharacterIsKept() throws {
         let data = try ZipReader.firstEntry(fixture("kospi_sample.mst.zip"))

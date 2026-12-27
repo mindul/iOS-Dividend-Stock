@@ -121,7 +121,7 @@ extension MarketStore {
             let position = try PositionCalculator.position(trades)
             guard position.quantity > 0 else { return nil }
             let quote = try isListed(code: code) ? quote(code: code) : nil
-            let trailing = DividendAnalyzer.trailing(try dividendRecords(code: code), asOf: asOf)
+            let trailing = DividendAnalyzer.trailing(try adjustedRecords(code: code), asOf: asOf)
             return HoldingRow(
                 listing: try knownListing(code), position: position, price: quote?.price, quoteDate: quote?.fetchedAt,
                 yieldOnCost: position.averagePrice > 0 && trailing.normalized > 0 ? trailing.normalized / position.averagePrice * 100 : nil)
@@ -141,7 +141,7 @@ extension MarketStore {
         let tradesByCode = Dictionary(grouping: try trades(code: nil), by: \.code)
         var payments: [ExpectedPayment] = [], received: [ExpectedPayment] = [], schedule: Set<ScheduleItem> = []
         for code in try trackedCodes() {
-            let name = try knownListing(code).name, records = try dividendRecords(code: code), trades = tradesByCode[code] ?? []
+            let name = try knownListing(code).name, records = try adjustedRecords(code: code), trades = tradesByCode[code] ?? []
             let forecast = try DividendForecaster.forecast(records: records, trades: trades, asOf: asOf, taxRate: taxRate, calendar: calendar)
             payments += forecast.payments
             received += try DividendForecaster.received(records: records, trades: trades, asOf: asOf, taxRate: taxRate, calendar: calendar).payments

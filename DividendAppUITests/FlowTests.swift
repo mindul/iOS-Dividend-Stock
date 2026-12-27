@@ -394,6 +394,21 @@ final class StateTests: DemoTestCase {
         shoot(app, "27-dart-filled")
     }
 
+    func testSplitIsExplainedAndDividendsAreAdjusted() {
+        let app = launch("-tab", "holdings", "-split")
+        buy(app, "KT&G", quantity: "10", price: "100000")
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS '595,000원'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '액면분할이 있었습니다' AND label CONTAINS '수량은 ×5, 단가는 ÷5'")).firstMatch.waitForExistence(timeout: 5))
+        shoot(app, "29-split-holding")
+        app.swipeUp()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS '주당 4,600원' AND label CONTAINS '지금 주식 기준 주당 920원'")).firstMatch.waitForExistence(timeout: 5))
+        shoot(app, "30-split-history")
+        app.tabBars.buttons["배당"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '11,167원'")).firstMatch.waitForExistence(timeout: 5))
+    }
+
     func testDARTKeySection() {
         let app = launch("-tab", "settings")
         XCTAssertTrue(app.staticTexts["DART 연결됨"].waitForExistence(timeout: 10))

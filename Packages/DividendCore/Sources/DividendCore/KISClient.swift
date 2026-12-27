@@ -39,7 +39,7 @@ public struct KISClient: QuoteProvider, DividendProvider {
 
     public func dividends(code: String, from: DayDate, to: DayDate) async throws -> [DividendRecord] {
         struct Reply: Decodable {
-            struct Row: Decodable { let record_date, divi_kind, per_sto_divi_amt, divi_pay_dt: String }
+            struct Row: Decodable { let record_date, divi_kind, per_sto_divi_amt, divi_pay_dt: String; let face_val, divi_rate: String? }
             let output1: [Row]?
         }
         let data = try await get(
@@ -50,9 +50,10 @@ public struct KISClient: QuoteProvider, DividendProvider {
             guard let recordDate = DayDate(parsing: row.record_date), let amount = Self.decimal(row.per_sto_divi_amt) else {
                 throw KISError.malformedResponse
             }
+            let faceValue = FaceValue.valid(row.face_val.flatMap(Self.decimal)) ?? FaceValue.derived(amount: amount, rate: row.divi_rate.flatMap(Self.decimal))
             return DividendRecord(
                 code: code, recordDate: recordDate, kind: DividendKind(kisName: row.divi_kind),
-                amount: amount, payDate: DayDate(parsing: row.divi_pay_dt))
+                amount: amount, payDate: DayDate(parsing: row.divi_pay_dt), faceValue: faceValue)
         }
     }
 
