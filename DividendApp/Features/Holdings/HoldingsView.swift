@@ -36,7 +36,7 @@ struct HoldingsView: View {
                 }
             }
             .modifier(EditableList(
-                editing: $editing, title: "보유", codes: codes, question: "거래 기록을 모두 삭제할까요?",
+                editing: $editing, title: "보유", codes: codes, question: "보유종목에서 삭제할까요?",
                 warning: "선택한 종목의 매수·매도 기록이 모두 지워지며 되돌릴 수 없습니다. 주식을 판 것이라면 삭제하지 말고 매도를 기록하세요.",
                 addTitle: "종목 추가", add: { isSearching = true }, delete: app.deleteHoldings))
             .refreshable { await app.refresh(force: true) }

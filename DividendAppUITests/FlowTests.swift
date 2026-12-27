@@ -139,6 +139,7 @@ final class FlowTests: DemoTestCase {
         shoot(app, "19-holdings-editing")
         app.buttons["삭제"].tap()
         XCTAssertTrue(app.buttons["1개 삭제"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["보유종목에서 삭제할까요?"].exists)
         shoot(app, "20-holdings-confirm")
         app.buttons["1개 삭제"].tap()
         XCTAssertTrue(row("KT&G").waitForNonExistence(timeout: 5))

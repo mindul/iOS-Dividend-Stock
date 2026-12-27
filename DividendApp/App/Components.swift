@@ -167,6 +167,8 @@ struct EditableList: ViewModifier {
                         Text(warning)
                     }
             }
+            // 삭제를 누르려다 완료를, 또는 그 반대를 누르지 않도록 둘 사이를 선으로 나눈다. 도구 막대의 Divider는 가로로 그려진다.
+            ToolbarItem(placement: .topBarTrailing) { Rectangle().fill(.secondary).frame(width: 1, height: 22).accessibilityHidden(true) }
             ToolbarItem(placement: .topBarTrailing) { Button("완료", action: finish) }
         } else {
             if !codes.isEmpty {
