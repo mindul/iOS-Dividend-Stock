@@ -338,4 +338,17 @@ final class StateTests: DemoTestCase {
         XCTAssertTrue(app.staticTexts["정수로 입력하세요"].waitForExistence(timeout: 5))
         shoot(app, "16-input-error")
     }
+
+    func testReinstallReminderAppearsOnLaunch() {
+        let app = launch("-expiring")
+        let alert = app.alerts["앱을 다시 설치할 때입니다"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 10))
+        shoot(app, "24-reinstall")
+        alert.buttons["확인"].tap()
+        XCTAssertTrue(alert.waitForNonExistence(timeout: 5))
+        // 같은 날 다시 돌아와도 되풀이하지 않는다.
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertFalse(alert.waitForExistence(timeout: 3))
+    }
 }

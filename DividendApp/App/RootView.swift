@@ -1,3 +1,4 @@
+import DividendCore
 import DividendStore
 import SwiftUI
 
@@ -8,6 +9,9 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var tab = AppTab.initial
     @State private var scheduling = LatestTask()
+    @State private var expiry: InstallExpiry?
+    /// 앱을 열어 둔 채로는 하루에 한 번만 알린다. 새로 실행하면 다시 알린다.
+    @State private var remindedDay: DayDate?
 
     var body: some View {
         TabView(selection: $tab) {
@@ -23,11 +27,36 @@ struct RootView: View {
         .preferredColorScheme(UserDefaults.standard.bool(forKey: "dark") ? .dark : nil)
         #endif
         .onChange(of: scenePhase, initial: true) { _, phase in
-            if phase == .active { Task { await app.refresh(force: false) } }
+            guard phase == .active else { return }
+            remindReinstall()
+            Task { await app.refresh(force: false) }
         }
         .onChange(of: app.plannedNotifications) { _, planned in
             scheduling.run { await NotificationService.reschedule(planned) }
         }
+        .alert("앱을 다시 설치할 때입니다", isPresented: Binding(get: { expiry != nil }, set: { if !$0 { expiry = nil } }), presenting: expiry) { _ in
+            Button("확인") {}
+        } message: {
+            Text($0.message)
+        }
+    }
+
+    private func remindReinstall() {
+        let today = DayDate.today()
+        guard remindedDay != today, let installed = InstallExpiry.installed, installed.needsReinstall(now: Date()) else { return }
+        remindedDay = today
+        expiry = installed
+    }
+}
+
+extension InstallExpiry {
+    /// 시뮬레이터처럼 프로파일이 없으면 nil.
+    static var installed: InstallExpiry? {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-expiring") { return InstallExpiry(date: Date() + 3600) }
+        #endif
+        return Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision")
+            .flatMap { try? Data(contentsOf: $0) }.flatMap(InstallExpiry.init(profile:))
     }
 }
 
