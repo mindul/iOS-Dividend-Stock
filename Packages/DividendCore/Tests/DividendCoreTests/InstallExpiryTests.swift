@@ -24,5 +24,6 @@ import Testing
     }
     @Test func messageShowsKoreanTime() {
         #expect(expiry.message.hasPrefix("1월 2일 오후 9:33 이후에는"))
+        #expect(expiry.message.contains("그 뒤에 Mac에서 다시 설치하세요"))
     }
 }

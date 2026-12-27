@@ -31,7 +31,7 @@ public enum NotificationPlanner {
     public static func plan(_ events: [NotificationEvent], expiry: InstallExpiry? = nil, now: Date, limit: Int = 64) -> [PlannedNotification] {
         let reminder = expiry.map {
             PlannedNotification(
-                id: "reinstall", fireDate: DayDate.today(now: $0.date).adding(days: -1).date(hour: 9), title: "앱을 다시 설치할 때입니다", body: $0.message)
+                id: "reinstall", fireDate: DayDate.today(now: $0.date).adding(days: -1).date(hour: 9), title: "곧 앱을 다시 설치해야 합니다", body: $0.message)
         }.flatMap { $0.fireDate > now ? $0 : nil }
         let all = events.flatMap { event in
             let id = "\(event.code)-\(event.kind.rawValue)-\(event.date.compact)\(event.source)"

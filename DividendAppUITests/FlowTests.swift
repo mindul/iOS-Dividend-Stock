@@ -342,7 +342,7 @@ final class StateTests: DemoTestCase {
 
     func testReinstallReminderAppearsOnLaunch() {
         let app = launch("-expiring")
-        let alert = app.alerts["앱을 다시 설치할 때입니다"]
+        let alert = app.alerts["곧 앱을 다시 설치해야 합니다"]
         XCTAssertTrue(alert.waitForExistence(timeout: 10))
         shoot(app, "24-reinstall")
         alert.buttons["확인"].tap()
@@ -356,7 +356,7 @@ final class StateTests: DemoTestCase {
     func testWelcomeGivesWayThenReminds() {
         let app = launch("-welcome", "8", "-expiring")
         let welcome = app.buttons["welcome"]
-        let alert = app.alerts["앱을 다시 설치할 때입니다"]
+        let alert = app.alerts["곧 앱을 다시 설치해야 합니다"]
         XCTAssertTrue(welcome.waitForExistence(timeout: 5))
         XCTAssertFalse(alert.exists)
         shoot(app, "25-welcome")

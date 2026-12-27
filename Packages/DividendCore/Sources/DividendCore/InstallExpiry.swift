@@ -1,6 +1,7 @@
 import Foundation
 
-/// 개발용 서명의 만료 시각. 지나면 앱이 열리지 않으므로 전날부터 다시 설치하라고 알린다.
+/// 개발용 서명의 만료 시각. 지나면 앱이 열리지 않으므로 전날부터 알린다.
+/// 만료 전에 설치하면 Xcode가 아직 유효한 프로파일을 다시 써서 만료 시각이 그대로일 수 있다. 그래서 만료된 뒤에 설치하라고 안내한다.
 public struct InstallExpiry: Equatable, Sendable {
     public let date: Date
 
@@ -25,6 +26,6 @@ public struct InstallExpiry: Equatable, Sendable {
         let style = Date.FormatStyle(
             date: .omitted, time: .shortened, locale: Locale(identifier: "ko_KR"), calendar: DayDate.calendar, timeZone: DayDate.calendar.timeZone)
         return "\(Formatting.shortDay(.today(now: date))) \(date.formatted(style)) 이후에는 앱이 열리지 않습니다. "
-            + "그 전에 Mac에서 다시 설치하세요. 앱을 지우지 않고 설치하면 기록은 그대로 남습니다."
+            + "그 뒤에 Mac에서 다시 설치하세요. 미리 설치하면 만료 시각이 늘지 않을 수 있습니다. 앱을 지우지 않으면 기록은 그대로 남습니다."
     }
 }

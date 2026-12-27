@@ -45,7 +45,7 @@ struct RootView: View {
         .onChange(of: app.plannedNotifications) { _, planned in
             scheduling.run { await NotificationService.reschedule(planned) }
         }
-        .alert("앱을 다시 설치할 때입니다", isPresented: Binding(get: { expiry != nil }, set: { if !$0 { expiry = nil } }), presenting: expiry) { _ in
+        .alert("곧 앱을 다시 설치해야 합니다", isPresented: Binding(get: { expiry != nil }, set: { if !$0 { expiry = nil } }), presenting: expiry) { _ in
             Button("확인") {}
         } message: {
             Text($0.message)
