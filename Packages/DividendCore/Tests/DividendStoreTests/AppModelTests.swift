@@ -4,7 +4,7 @@ import Testing
 @testable import DividendStore
 
 @MainActor @Suite struct AppModelTests {
-    func model(_ provider: FakeProvider = FakeProvider(stocks: [ktng], payers: [])) async throws -> AppModel {
+    func model(_ provider: FakeProvider = FakeProvider(stocks: [ktng], payers: []), fundamentals: (any FundamentalsProvider)? = nil) async throws -> AppModel {
         let store = try makeStore()
         try await store.apply(listings: [ktng, listing("000001", price: 5000)], at: now)
         try await store.apply(dividends: ktngDividends, for: "033780", fetchedAt: now)
@@ -14,7 +14,23 @@ import Testing
             store: store, refresher: RefreshService(store: store, directory: provider, quotes: provider, dividends: provider, now: { now }),
             sync: ScreenerSync(store: store, directory: provider, quotes: provider, dividends: provider, now: { now }),
             vault: vault, tokens: KISTokenProvider(vault: vault, store: secrets, transport: transport, now: { now }),
-            calendar: try .bundled(), defaults: defaults, now: { now })
+            calendar: try .bundled(), fundamentals: fundamentals, defaults: defaults, now: { now })
+    }
+    // 빈 실적
+    @Test func asksNaverOnlyForMissingValuesOncePerDay() async throws {
+        let source = FakeFundamentals(), m = try await model(fundamentals: source)
+        try await m.store.apply(listings: [ktng, listing("000001", roe: nil), listing("000005", preferredOf: "000001")], at: now)
+        try await m.store.apply(quote: Quote(code: "033780", price: 159_500, perShare: PerShare(eps: 1, bps: 1), fetchedAt: now))
+        #expect(await m.missingFundamentals(for: try #require(await m.stockDetail(code: "033780")).row) == nil)
+        #expect(await source.calls.isEmpty)
+        await source.set(fails: true)
+        #expect(await m.missingFundamentals(for: try #require(await m.stockDetail(code: "000001")).row) == nil)
+        await source.set(fails: false)
+        // 실패는 기억하지 않는다. 우선주는 보통주의 실적을 쓴다.
+        for code in ["000001", "000001", "000005"] {
+            #expect(await m.missingFundamentals(for: try #require(await m.stockDetail(code: code)).row)?.roe == 5)
+        }
+        #expect(await source.calls == ["000001", "000001"])
     }
     // 보유
     @Test func yieldOnCostAndMissingPrice() async throws {
@@ -268,5 +284,16 @@ struct ReplyTransport: HTTPTransport {
         let isBad = String(decoding: request.httpBody ?? Data(), as: UTF8.self).contains("bad")
         let body = isBad ? #"{"error_code":"EGW00103"}"# : #"{"access_token":"T","access_token_token_expired":"2026-12-27 09:00:00"}"#
         return (Data(body.utf8), HTTPURLResponse(url: request.url!, statusCode: isBad ? 403 : 200, httpVersion: nil, headerFields: nil)!)
+    }
+}
+
+private actor FakeFundamentals: FundamentalsProvider {
+    private(set) var calls: [String] = []
+    private var fails = false
+    func set(fails: Bool) { self.fails = fails }
+    func fundamentals(code: String) async throws -> Fundamentals {
+        calls.append(code)
+        if fails { throw URLError(.timedOut) }
+        return Fundamentals(roe: 5, roeMonth: "202609", eps: 10, bps: 100, perShareMonth: "202609")
     }
 }

@@ -15,7 +15,7 @@ enum DemoData {
         defaults.removePersistentDomain(forName: suite)
         return try AppServices.assemble(
             store: MarketStore(modelContainer: try MarketStore.makeContainer(inMemory: true)), directory: provider, quotes: provider,
-            dividends: provider, vault: vault, tokens: KISTokenProvider(vault: vault, store: secrets, transport: Refusing()), defaults: defaults)
+            dividends: provider, fundamentals: provider, vault: vault, tokens: KISTokenProvider(vault: vault, store: secrets, transport: Refusing()), defaults: defaults)
     }
 
     private struct Refusing: HTTPTransport {
@@ -32,7 +32,7 @@ enum DemoData {
         func delete(_ key: String) throws { lock.withLock { values[key] = nil } }
     }
 
-    private struct Provider: StockDirectory, QuoteProvider, DividendProvider {
+    private struct Provider: StockDirectory, QuoteProvider, DividendProvider, FundamentalsProvider {
         struct Item {
             let name: String, price: Decimal, eps: Decimal, bps: Decimal, roe: Decimal?, cap: Decimal
             var group = "ST", common: String?
@@ -48,6 +48,9 @@ enum DemoData {
             "088980": Item(name: "맥쿼리인프라", price: 9690, eps: 0, bps: 0, roe: nil, cap: 46_647, group: "IF", dividends: [
                 ("20261231", "결산", 350, ""), ("20260630", "분기", 350, "20260828"), ("20251231", "결산", 380, "20260227"),
                 ("20250630", "반기", 380, "20250829")]),
+            // 증권사 자료에 실적이 없는 종목. 배당 기준일은 예시다.
+            "037710": Item(name: "광주신세계", price: 35_800, eps: 0, bps: 0, roe: nil, cap: 2719, dividends: [
+                ("20260930", "분기", 600, ""), ("20260630", "분기", 600, ""), ("20260331", "분기", 600, ""), ("20251231", "결산", 2400, "")]),
             "005930": Item(name: "삼성전자", price: 183_900, eps: 6564, bps: 63_997, roe: Decimal(string: "42.26"), cap: 10_570_071, dividends: []),
             "005935": Item(name: "삼성전자우", price: 157_300, eps: 0, bps: 0, roe: nil, cap: 1_242_070, common: "005930", dividends: [
                 ("20261231", "결산", 0, ""), ("20260930", "분기", 4601, "20261127"), ("20260630", "분기", 374, "20260828"),
@@ -64,6 +67,10 @@ enum DemoData {
         func quote(code: String) async throws -> Quote {
             guard let item = Self.items[code] else { throw KISError.malformedResponse }
             return Quote(code: code, price: item.price, perShare: PerShare(eps: item.eps, bps: item.bps), fetchedAt: Date())
+        }
+        func fundamentals(code: String) async throws -> Fundamentals {
+            guard code == "037710" else { throw URLError(.resourceUnavailable) }
+            return Fundamentals(roe: Decimal(string: "5.89"), roeMonth: "202609", eps: 6488, bps: 114_485, perShareMonth: "202609")
         }
         func dividends(code: String, from: DayDate, to: DayDate) async throws -> [DividendRecord] {
             (Self.items[code]?.dividends ?? []).map {

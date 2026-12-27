@@ -378,4 +378,18 @@ final class StateTests: DemoTestCase {
         XCTAssertTrue(welcome.waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.tabBars.buttons["배당"].isHittable)
     }
+
+    func testMissingMetricsAreFilledFromNaver() {
+        let app = launch("-tab", "recommend")
+        XCTAssertTrue(app.buttons["조회"].waitForExistence(timeout: 10))
+        app.buttons["조회"].tap()
+        if app.alerts.buttons["받기"].waitForExistence(timeout: 5) { app.alerts.buttons["받기"].tap() }
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS '광주신세계' AND label CONTAINS 'PER'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        XCTAssertTrue(app.staticTexts["ROE, 5.8%"].waitForExistence(timeout: 10))
+        for text in ["PER, 5.5", "PBR, 0.31"] { XCTAssertTrue(app.staticTexts[text].exists, text) }
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'ROE는 네이버 증권 값 (2026년 9월 실적)'")).firstMatch.exists)
+        shoot(app, "27-naver-filled")
+    }
 }

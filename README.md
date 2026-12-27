@@ -54,6 +54,7 @@ xcodebuild test -project DividendApp.xcodeproj -scheme DividendApp -destination 
 
 - **배당수익률**: 최근 1년간 지급된 배당 ÷ 가격. 평소보다 크게 튄 배당은 평소 수준으로 낮춰 계산하고 표시합니다.
 - **PER, PBR**: 가격 ÷ API의 EPS, BPS. **ROE**: 종목 파일의 값.
+- **빈 ROE, PER, PBR**: 종목 상세 화면을 열 때 네이버 증권 값으로 채우고 출처를 적습니다. 공식 API가 아니어서 막힐 수 있으며, 그때는 `–`로 남습니다. 추천 목록과 조건 판정에는 쓰지 않습니다.
 - 우선주의 ROE, PER, PBR은 보통주 실적으로 계산합니다.
 - 추천 화면은 종목 파일의 기준가를, 보유·관심 화면은 현재가를 씁니다.
 
