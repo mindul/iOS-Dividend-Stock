@@ -12,6 +12,7 @@ struct RootView: View {
     @State private var expiry: InstallExpiry?
     /// 앱을 열어 둔 채로는 하루에 한 번만 알린다. 새로 실행하면 다시 알린다.
     @State private var remindedDay: DayDate?
+    @State private var welcoming = WelcomeView.launchDuration > 0
 
     var body: some View {
         TabView(selection: $tab) {
@@ -20,6 +21,15 @@ struct RootView: View {
             Tab("관심", systemImage: "star", value: .watch) { WatchView() }
             Tab("추천", systemImage: "line.3.horizontal.decrease.circle", value: .recommend) { RecommendView() }
             Tab("설정", systemImage: "gearshape", value: .settings) { SettingsView() }
+        }
+        .accessibilityHidden(welcoming)
+        .overlay {
+            if welcoming {
+                WelcomeView(duration: WelcomeView.launchDuration) {
+                    withAnimation(.easeInOut(duration: 0.3)) { welcoming = false }
+                }
+                .transition(.opacity)
+            }
         }
         .environment(\.selectedTab, $tab)
         .environment(\.locale, Locale(identifier: "ko_KR"))
@@ -31,6 +41,7 @@ struct RootView: View {
             remindReinstall()
             Task { await app.refresh(force: false) }
         }
+        .onChange(of: welcoming) { remindReinstall() }
         .onChange(of: app.plannedNotifications) { _, planned in
             scheduling.run { await NotificationService.reschedule(planned) }
         }
@@ -42,6 +53,8 @@ struct RootView: View {
     }
 
     private func remindReinstall() {
+        // 환영 화면을 가리지 않도록 끝난 뒤에 알린다.
+        guard !welcoming else { return }
         let today = DayDate.today()
         guard remindedDay != today, let installed = InstallExpiry.installed, installed.needsReinstall(now: Date()) else { return }
         remindedDay = today

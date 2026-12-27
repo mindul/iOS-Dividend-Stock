@@ -351,4 +351,31 @@ final class StateTests: DemoTestCase {
         app.activate()
         XCTAssertFalse(alert.waitForExistence(timeout: 3))
     }
+
+    func testWelcomeGivesWayThenReminds() {
+        let app = launch("-welcome", "8", "-expiring")
+        let welcome = app.buttons["welcome"]
+        let alert = app.alerts["앱을 다시 설치할 때입니다"]
+        XCTAssertTrue(welcome.waitForExistence(timeout: 5))
+        XCTAssertFalse(alert.exists)
+        shoot(app, "25-welcome")
+        XCTAssertTrue(welcome.waitForNonExistence(timeout: 15))
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        alert.buttons["확인"].tap()
+        XCTAssertTrue(app.tabBars.buttons["배당"].isHittable)
+        // 잠깐 나갔다 돌아올 때는 다시 나오지 않는다.
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertFalse(welcome.waitForExistence(timeout: 2))
+    }
+
+    func testTappingSkipsWelcome() {
+        let app = launch("-welcome", "60", "-dark", "YES", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL")
+        let welcome = app.buttons["welcome"]
+        XCTAssertTrue(welcome.waitForExistence(timeout: 5))
+        shoot(app, "26-welcome-large")
+        welcome.tap()
+        XCTAssertTrue(welcome.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.tabBars.buttons["배당"].isHittable)
+    }
 }
